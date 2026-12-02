@@ -1,0 +1,33 @@
+{
+  "id": "cli:agent:start",
+  "result": {
+    "agent": {
+      "agent": "claude",
+      "agent_session": {
+        "agent": "claude",
+        "kind": "id",
+        "source": "herdr:claude",
+        "value": "00000000-0000-0000-0000-000000000000"
+      },
+      "agent_status": "idle",
+      "cwd": "/path/to/shop",
+      "focused": false,
+      "foreground_cwd": "/path/to/shop",
+      "interactive_ready": true,
+      "name": "spikea",
+      "pane_id": "w4:p1",
+      "revision": 1,
+      "state_change_seq": 1,
+      "tab_id": "w4:t1",
+      "terminal_id": "term_661ba79df45b6b",
+      "terminal_title": "✳ Claude Code",
+      "terminal_title_stripped": "Claude Code",
+      "workspace_id": "w4"
+    },
+    "argv": [
+      "claude",
+      "Reply with the single word OK and nothing else. Do not use any tools."
+    ],
+    "type": "agent_started"
+  }
+}

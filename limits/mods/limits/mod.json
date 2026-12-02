@@ -1,0 +1,8 @@
+{
+  "place": "none",
+  "title": "Claude limits",
+  "overlay": { "kind": "dialog", "width": 460, "height": 380 },
+  "palette": [
+    { "title": "Claude limits: session and weekly usage", "command": "mod.open", "args": { "name": "limits" }, "words": "claude usage limit quota session weekly credits" }
+  ]
+}

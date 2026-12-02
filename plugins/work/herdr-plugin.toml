@@ -1,0 +1,72 @@
+id = "sheep-it.work"
+name = "Work"
+version = "0.1.0"
+min_herdr_version = "0.9.5"
+description = "Your tickets, pull requests and worktrees in one list, a ticket token on the sidebar, and a picker to go to, start or move each one"
+platforms = ["macos", "linux"]
+
+# Tokens are not restored after a server restart, so look again at start.
+[[startup]]
+command = ["sh", "../lib/tick.sh", "--force", "0", "look.mjs"]
+
+[[actions]]
+id = "pick"
+title = "Work"
+contexts = ["workspace"]
+command = ["sh", "../lib/node.sh", "cli.mjs", "--open"]
+
+[[actions]]
+id = "panel"
+title = "Work side panel"
+contexts = ["workspace"]
+command = ["sh", "../lib/node.sh", "cli.mjs", "--open-panel"]
+
+[[actions]]
+id = "refresh"
+title = "Look at tickets and pull requests again"
+contexts = ["workspace"]
+command = ["sh", "../lib/tick.sh", "--force", "0", "look.mjs"]
+
+# The picker's ctrl-g: a popup cannot open another popup, so the picker
+# leaves the pull request in its state dir, invokes this and exits.
+[[actions]]
+id = "handoff"
+title = "Open the pull request picked in Work in Pull requests"
+contexts = ["workspace"]
+command = ["sh", "../lib/node.sh", "cli.mjs", "--handoff"]
+
+# No daemon: these events are the clock. tick.sh lets one look through every
+# 120 seconds, so frequent events (agent status changes) cost one stat call.
+[[events]]
+on = "workspace.focused"
+command = ["sh", "../lib/tick.sh", "120", "look.mjs"]
+
+[[events]]
+on = "pane.agent_status_changed"
+command = ["sh", "../lib/tick.sh", "120", "look.mjs"]
+
+[[events]]
+on = "worktree.created"
+command = ["sh", "../lib/tick.sh", "120", "look.mjs"]
+
+[[events]]
+on = "worktree.opened"
+command = ["sh", "../lib/tick.sh", "120", "look.mjs"]
+
+[[events]]
+on = "worktree.removed"
+command = ["sh", "../lib/tick.sh", "120", "look.mjs"]
+
+[[panes]]
+id = "pick"
+title = "Work"
+placement = "popup"
+width = "92%"
+height = "85%"
+command = ["sh", "../lib/node.sh", "cli.mjs"]
+
+[[panes]]
+id = "panel"
+title = "Work"
+placement = "split"
+command = ["sh", "../lib/node.sh", "cli.mjs", "--panel"]

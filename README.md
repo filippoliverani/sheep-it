@@ -1,0 +1,122 @@
+# sheep-it
+
+<img src="logo.png" alt="A sheep waving a flag that says Sheep it!" width="220">
+
+Sheep-it is a set of [Herdr](https://herdr.dev) mods to go from a ticket to a merged pull request without leaving the app. Tickets from Jira or Linear, GitHub pull requests with their review threads, and worktrees, each one key away from an agent working on it. Claude's plan limits are one key away too, so you know how much is left before you start one.
+
+## What's inside
+
+Four packages in Herdr's sharing format. Each has its mods under `mods/`, a `RECIPE.md` (the brief to build it from scratch), a `preview.png` and, where it needs keys, a `keys.json`.
+
+| Package | Mods | What it does |
+|---|---|---|
+| [`work/`](work/RECIPE.md) | `work` | Tickets from your issue tracker, pull requests, worktrees and spaces in one list. Starts a ticket in a new worktree with an agent. |
+| [`prs/`](prs/RECIPE.md) | `prs` | Pull requests split into "Needs me" and "Waiting on others", with review threads, reply, resolve, approve and merge. Archive one and it stays out of the list until something changes on it. A status-row copy polls and posts alerts. |
+| [`worktrees/`](worktrees/RECIPE.md) | `worktree-support`, `worktree-actions`, `worktree-new`, `worktree-tabs`, `worktree-new-menu`, `worktree-chrome` | Worktrees made by worktrunk as spaces: a sidebar that lists them under their repo, a menu, and a New worktree dialog. |
+| [`limits/`](limits/RECIPE.md) | `limits` | Claude's plan limits on one key: each session and weekly limit with a bar, its percentage and reset time, and whether usage credits are on. |
+
+| `work` | `prs` | `worktrees` | `limits` |
+|---|---|---|---|
+| ![The work dialog: tickets with their pull requests and worktrees](work/preview.png) | ![The prs dialog: pull requests that need me, with review threads](prs/preview.png) | ![The worktree-support sidebar: worktrees under their repo](worktrees/preview.png) | ![The limits dialog: a near and two reached limits with their bars](limits/preview.png) |
+
+`plugins/` holds the same tools for Herdr the terminal multiplexer (not the desktop app), as plugins that run the mods' own files and use fzf for their lists:
+
+| Plugin | What it does |
+|---|---|
+| [`plugins/work`](plugins/work/README.md) | The `work` list in a popup: go to, start or move a ticket, and a `$ticket` token on each workspace in the sidebar. |
+| [`plugins/prs`](plugins/prs/README.md) | The `prs` list in a popup, with review threads, reply, resolve, approve, merge and archive; alerts as Herdr toasts, and `$pr`, `$pr_state`, `$ci` and `$review` tokens in the sidebar. |
+| [`plugins/worktrees`](plugins/worktrees/README.md) | A New worktree popup that makes or reuses a worktrunk worktree and opens its workspace. Herdr's own sidebar groups worktrees under their repo. |
+| [`plugins/limits`](plugins/limits/README.md) | Claude's plan limits in a popup, the same rows as the `limits` mod. |
+
+Each package works alone. Together, `worktrees` shows ticket keys from `work`, a click on a pull request number opens it there, and `⌘G` on a pull request in `work` opens it in `prs`.
+
+## Requirements
+
+- Herdr desktop app (built on 0.1.18, earlier versions are untested), and Herdr 0.9.5 or later for the plugins
+- `git`, [`gh`](https://cli.github.com) (logged in) and `wt` (worktrunk)
+- Optional: `acli` (the Atlassian CLI, logged in), only for the Jira tracker in the `work` mod. The Linear tracker needs a personal API key and no program
+- For the plugins: `node` 22.15 or later and `fzf` 0.59 or later
+- `node` also runs the tests
+- Claude Code signed in (for `limits`)
+
+The mods run programs and reach the network: they call `git`, `gh`, `wt` and `acli` on your machine, open links in your browser, `work` calls Linear's API when the Linear tracker is configured, and `limits` reads Claude Code's sign-in token (from the macOS Keychain, else `~/.claude/.credentials.json`) and sends it to `api.anthropic.com` only. Replying, resolving, approving, merging and moving a ticket write to GitHub and your issue tracker.
+
+Built and used on macOS. The Linux paths (`xdg-open`, the `Ctrl` key labels) are untested, and the `keys.json` files bind macOS `cmd` keys: pick other keys when merging them elsewhere.
+
+## Install
+
+Ask your agent in Herdr to add a package, with the package's folder on GitHub:
+
+```
+Add the mod at https://github.com/filippoliverani/sheep-it/tree/main/prs
+```
+
+This is how Herdr adds a shared mod. The agent reads the recipe, copies the package's mods into `~/.config/herdr-app/mods/`, merges its `keys.json` into yours and checks each mod. A name you already use is renamed, never overwritten.
+
+Each plugin installs from its folder in this repo. `herdr plugin install` clones the whole repository, which the plugins need: they import `plugins/lib` and the mods' files.
+
+```sh
+herdr plugin install filippoliverani/sheep-it/plugins/work
+herdr plugin install filippoliverani/sheep-it/plugins/prs
+herdr plugin install filippoliverani/sheep-it/plugins/worktrees
+herdr plugin install filippoliverani/sheep-it/plugins/limits
+```
+
+## Configure
+
+`work` and `prs` read a `config.js` that is not in the repo, because it names your issue tracker, repos and local paths. Until it exists, each mod's dialog says so and runs nothing. Create each from its example:
+
+```sh
+cd ~/.config/herdr-app/mods
+cp work/config.example.js work/config.js
+cp prs/config.example.js prs/config.js
+```
+
+In `work`, `trackers` lists where tickets come from and `repos` the local checkouts:
+
+- The example uses the Jira tracker from `jira.js` and the Linear one from `linear.js`.
+- Another tracker is an object with the members listed under "Watch out" in `work/RECIPE.md`.
+- Leave `trackers` empty to list pull requests and worktrees only.
+
+Projects are not configured. The list shows the Jira projects and Linear teams of your open assigned tickets, discovered from the trackers.
+
+The `work` and `prs` plugins each read a `config.js` in their mod's format, from the plugin's config directory (`herdr plugin config-dir sheep-it.work` or `sheep-it.prs` prints it). Copy the plugin's `config.example.js` there, or link the mod's `config.js` there so the mod and the plugin read one file. Each plugin's README has the commands, its keys and its sidebar tokens.
+
+The mods only show up where a layout or a key puts them. Each `RECIPE.md` says which layout blocks its package expects.
+
+## Develop
+
+To work on the mods, clone the repo and link each mod into the app's home, so that saving a file reloads it in the running app:
+
+```sh
+git clone https://github.com/filippoliverani/sheep-it.git
+cd sheep-it
+
+for mod in "$PWD"/*/mods/*/; do
+  dest=~/.config/herdr-app/mods/"$(basename "$mod")"
+  if [ -e "$dest" ]; then echo "skipped $dest: the name is taken"; else ln -s "${mod%/}" "$dest"; fi
+done
+
+herdr plugin link "$PWD/plugins/work"
+herdr plugin link "$PWD/plugins/prs"
+herdr plugin link "$PWD/plugins/worktrees"
+herdr plugin link "$PWD/plugins/limits"
+sh scripts/sync.sh   # copies Herdr's new-menu for worktree-new-menu to extend; run it again after a Herdr update
+```
+
+Then merge each package's `keys.json` into `~/.config/herdr-app/keys.json`.
+
+After every change:
+
+```sh
+herdr-app check ~/.config/herdr-app/mods/<name>   # each mod you touched
+node --test prs/mods/prs/*.test.js work/mods/work/*.test.js worktrees/mods/worktree-new/*.test.js limits/mods/limits/*.test.js plugins/lib/*.test.mjs plugins/*/*.test.mjs   # from the repo root
+```
+
+`sh scripts/check.sh` runs both for every mod, with the copied-file, syntax and shell-script checks CI makes. To run it before every push: `ln -s ../../scripts/check.sh .git/hooks/pre-push` (with a global `core.hooksPath`, your global `pre-push` has to call the repo's). As a hook it checks the working tree, not the commits being pushed, so uncommitted changes count.
+
+`AGENTS.md` has the conventions for working on these mods and plugins.
+
+## License
+
+Apache-2.0, see `LICENSE`. `worktree-support`, `worktree-tabs` and `worktree-chrome` are modified copies of mods shipped with [Herdr](https://github.com/herdrdev/herdr-app), also Apache-2.0. `NOTICE` lists what changed in each. `worktree-new-menu` extends Herdr's `new-menu` from a copy of your installed file that is not in this repository. This project is not affiliated with Herdr.

@@ -1,0 +1,7 @@
+gpui-kit.d.ts
+.DS_Store
+# names a client: Jira site, ticket prefix, local checkouts
+work/mods/work/config.js
+prs/mods/prs/config.js
+# Herdr's own new-menu, copied by scripts/sync.sh for worktree-new-menu to extend
+worktrees/mods/*/*-base.js

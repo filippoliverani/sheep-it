@@ -1,0 +1,19 @@
+{
+  "workspace_id": "w7",
+  "workspace_label": "ABC-1 fix",
+  "workspace_cwd": "/path/to/.herdr/worktrees/app/abc-1-fix",
+  "worktree": {
+    "repo_key": "/private/path/to/app/.git",
+    "repo_name": "app",
+    "repo_root": "/path/to/app",
+    "checkout_path": "/path/to/.herdr/worktrees/app/abc-1-fix",
+    "is_linked_worktree": true
+  },
+  "tab_id": "w7:t1",
+  "tab_label": "1",
+  "focused_pane_id": "w7:p1",
+  "focused_pane_cwd": "/path/to/.herdr/worktrees/app/abc-1-fix",
+  "focused_pane_status": "unknown",
+  "invocation_source": "api",
+  "correlation_id": "plugin-pane"
+}

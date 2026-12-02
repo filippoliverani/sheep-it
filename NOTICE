@@ -1,0 +1,39 @@
+sheep-it
+Copyright 2026 Filippo Liverani
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This repository includes files derived from Herdr (https://herdr.dev,
+https://github.com/herdrdev/herdr-app), which is licensed under the Apache
+License, Version 2.0:
+
+- worktrees/mods/worktree-support/main.js is a modified copy of Herdr's
+  `spaces` mod (version 0.1.11). Changes: worktrees are listed under their
+  checkout from `git worktree list`, whatever created them; worktree rows show
+  ahead/behind, last activity, pull request state and ticket key; rows open the
+  `worktree-actions` menu; a repo's worktrees can be folded; with props
+  `{ demo: true }` and during `herdr-app check` it draws built-in rows from
+  `demo.js` and runs no program.
+- worktrees/mods/worktree-tabs/main.js is a modified copy of Herdr's `tabs`
+  mod (version 0.1.18). Changes: the + button opens `worktree-new-menu`, and
+  the window button icons are read from this mod's folder. Its four
+  `win-*.svg` icons are unmodified copies of that mod's icons.
+- worktrees/mods/worktree-new-menu/main.js extends Herdr's `new-menu` mod at
+  run time: it subclasses a copy of the installed file, which is not part of
+  this repository, and changes what "New worktree…" opens.
+- worktrees/mods/worktree-chrome/main.js is a modified copy of Herdr's
+  `workspace-chrome` mod (version 0.1.18). Change: the sidebar header shows
+  this mod's `sheep.png` and the name "Sheep-it" in place of Herdr's logo and
+  name.
+- worktrees/mods/worktree-actions/main.js follows the structure of Herdr's
+  `menu` mod (a keyboard-driven popup menu) and was written for this
+  repository.
+
+Herdr is a name of its owner. This project is not affiliated with or endorsed
+by Herdr.
+
+work/mods/work/logo-jira.svg and work/mods/work/logo-linear.svg are the Jira
+and Linear marks from Simple Icons (https://github.com/simple-icons/simple-icons),
+released under CC0 1.0; only their title was removed and `currentColor` set
+as their fill. Jira is a trademark of Atlassian and Linear a trademark of
+Linear. This project is not affiliated with or endorsed by either.

@@ -1,0 +1,85 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { afterRefresh, checksShown, stampOf, carried, due } from "./details.js";
+
+test("a forced refresh drops a failed and a fetched detail, and keeps one still loading", () => {
+  const details = {
+    "https://github.com/o/r/pull/1": { error: "gh: rate limited" },
+    "https://github.com/o/r/pull/2": { body: "", threads: [] },
+    "https://github.com/o/r/pull/3": { loading: true },
+  };
+  assert.deepEqual(afterRefresh(details), { "https://github.com/o/r/pull/3": { loading: true } });
+});
+
+const check = (name, state) => ({ name, state });
+
+test("passed and running checks are counted, only a failed one is named", () => {
+  const checks = [check("rspec", "FAILURE"), check("lint", "SUCCESS"), check("build", "SUCCESS"), check("deploy", "PENDING"), check("scan", "FAILURE")];
+  assert.deepEqual(checksShown(checks), [
+    { state: "FAILURE", label: "rspec" }, { state: "FAILURE", label: "scan" },
+    { state: "PENDING", label: "1 running" }, { state: "SUCCESS", label: "2 passed" },
+  ]);
+});
+
+test("all green is one entry, and no checks is none", () => {
+  assert.deepEqual(checksShown([check("lint", "SUCCESS")]), [{ state: "SUCCESS", label: "1 passed" }]);
+  assert.deepEqual(checksShown([]), []);
+  assert.deepEqual(checksShown(undefined), []);
+});
+
+test("past six failed checks the rest are counted", () => {
+  const shown = checksShown(Array.from({ length: 8 }, (_, n) => check(`job-${n}`, "FAILURE")));
+  assert.deepEqual(shown.map((c) => c.label), ["job-0", "job-1", "job-2", "job-3", "job-4", "job-5", "2 more failed"]);
+});
+
+const URL1 = "https://github.com/o/r/pull/1";
+const URL2 = "https://github.com/o/r/pull/2";
+const item = (extra = {}) => ({ url: URL1, updatedAt: "2026-12-01T10:00:00Z", head: "abc", ci: "SUCCESS", review: "REVIEW_REQUIRED", ...extra });
+const loaded = (at = item()) => ({ facts: "+1 −0 · 1 files", threads: [], stamp: stampOf(at) });
+
+test("a detail kept from the last open is reused while its pull request has not changed", () => {
+  const kept = carried({ [URL1]: loaded() }, [item()]);
+  assert.equal(due(kept[URL1], item()), false);
+});
+
+test("a detail is loaded again after a push, a new comment, a CI result or a review", () => {
+  const entry = loaded();
+  assert.equal(due(entry, item({ head: "def" })), true);
+  assert.equal(due(entry, item({ updatedAt: "2026-12-01T11:00:00Z" })), true);
+  assert.equal(due(entry, item({ ci: "FAILURE" })), true);
+  assert.equal(due(entry, item({ review: "APPROVED" })), true);
+});
+
+test("a detail still loading is not asked for twice", () => {
+  assert.equal(due({ ...loaded(item({ head: "old" })), loading: true }, item()), false);
+  assert.equal(due({ loading: true }, item()), false);
+});
+
+test("a failed detail is not retried until its pull request changes", () => {
+  const failed = { loading: false, error: "gh: HTTP 502", stamp: stampOf(item()) };
+  assert.equal(due(failed, item()), false);
+  assert.equal(due(failed, item({ head: "def" })), true);
+});
+
+test("a detail that was loading when the dialog closed is kept and loaded again at the next open", () => {
+  const closing = { ...loaded(item({ head: "old" })), loading: true };
+  const kept = carried({ [URL1]: closing }, [item()]);
+  assert.deepEqual(kept, { [URL1]: loaded(item({ head: "old" })) });
+  assert.equal(due(kept[URL1], item()), true);
+});
+
+test("a detail with nothing loaded, and one whose pull request left the list, are not carried", () => {
+  const cache = {
+    [URL1]: { loading: true },
+    [URL2]: loaded(item({ url: URL2 })),
+    "https://github.com/o/r/pull/3": { loading: false, error: "gh: HTTP 502", stamp: stampOf(item()) },
+  };
+  assert.deepEqual(carried(cache, [item(), item({ url: "https://github.com/o/r/pull/3" })]), {});
+});
+
+test("a kept detail whose last update failed still says so at the next open", () => {
+  const failed = { ...loaded(), error: "gh: HTTP 502" };
+  const kept = carried({ [URL1]: failed }, [item()]);
+  assert.equal(kept[URL1].error, "gh: HTTP 502");
+  assert.equal(due(kept[URL1], item()), false);
+});

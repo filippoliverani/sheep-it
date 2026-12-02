@@ -1,0 +1,20 @@
+id = "sheep-it.limits"
+name = "Claude limits"
+version = "0.1.0"
+min_herdr_version = "0.9.5"
+description = "Claude's plan limits: session and weekly usage, reset times and usage credits"
+platforms = ["macos", "linux"]
+
+[[actions]]
+id = "show"
+title = "Claude limits"
+contexts = ["workspace"]
+command = ["sh", "../lib/node.sh", "show.mjs", "--open"]
+
+[[panes]]
+id = "show"
+title = "Claude limits"
+placement = "popup"
+width = "60%"
+height = 20
+command = ["sh", "../lib/node.sh", "show.mjs"]

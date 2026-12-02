@@ -1,0 +1,143 @@
+# Pull requests (Herdr plugin)
+
+A popup listing the open GitHub pull requests that are yours or ask something of you, split into "Needs me" and "Waiting on others" and grouped by project. The selected pull request is shown on the right: its checks, reviews, description, review threads and comments. A look in the background posts a toast when something new needs you, and puts `$pr`, `$pr_state`, `$ci` and `$review` on the sidebar row of each workspace that is on a listed pull request's worktree.
+
+It is the terminal version of the `prs` mod in this repository and uses the mod's own files for loading, sorting, marking and writing, so both show the same list and send the same things. From the popup you can reply to a review thread, resolve it, approve, merge, and hand a pull request to your agent. Colleagues see every one of these. Resolve, approve and merge ask first and send only on `y`.
+
+## Requirements
+
+- Herdr 0.9.5 or later, on macOS or Linux
+- node 22.15 or later, found the same way as the programs below
+- fzf 0.59 or later
+- `gh` (logged in), `git` and `wt` ([worktrunk](https://worktrunk.dev)) on the PATH Herdr starts plugins with, or in `/opt/homebrew/bin` or `/usr/local/bin`, which the plugin adds (`plugins/lib/node.sh` and `tick.sh`)
+
+## Install
+
+```sh
+herdr plugin install filippoliverani/sheep-it/plugins/prs
+```
+
+The plugin imports files from elsewhere in the repository (`plugins/lib` and the `prs` mod), so it needs a whole checkout. `herdr plugin install` clones the whole repository. `herdr plugin link /path/to/sheep-it/plugins/prs` also works, from a clone.
+
+## Configure
+
+The settings are a `config.js` in the plugin's config dir, in the mod's format:
+
+```sh
+cp config.example.js "$(herdr plugin config-dir sheep-it.prs)/config.js"
+```
+
+If you also use the mod, link its `config.js` there instead, so the two read the same file:
+
+```sh
+ln -s /path/to/sheep-it/prs/mods/prs/config.js "$(herdr plugin config-dir sheep-it.prs)/config.js"
+```
+
+Until `config.js` exists, the popup says how to make one and nothing runs: no look, no `gh` call, no toast.
+
+## Key
+
+Herdr binds plugin keys in its `config.toml`:
+
+```toml
+[[keys.command]]
+key = "prefix+shift+p"
+type = "plugin_action"
+command = "sheep-it.prs.open"
+description = "pull requests"
+```
+
+## Sidebar tokens
+
+Each workspace on a listed pull request's worktree gets these tokens. They have the same names and values as the sidebar plugin they replace, so an existing sidebar configuration keeps working:
+
+| Token | Values |
+|---|---|
+| `$pr` | `#123` |
+| `$pr_state` | `open`, `draft` |
+| `$ci` | `ci-fail`, `ci-running`, `ci-pass` |
+| `$review` | `approved`, `changes`, `needs-review` |
+
+```toml
+[ui.sidebar.spaces]
+rows = [
+  ["state_icon", "workspace"],
+  ["branch", "git_status"],
+  [
+    "$pr",
+    { token = "$pr_state", rules = [{ equals = "open", hide = true }, { equals = "draft", dim = true }] },
+    { token = "$ci", rules = [{ equals = "ci-fail", fg = "#f38ba8", bold = true }, { equals = "ci-running", fg = "#f9e2af" }, { equals = "ci-pass", fg = "#a6e3a1" }] },
+    { token = "$review", rules = [{ equals = "approved", fg = "#a6e3a1" }, { equals = "changes", fg = "#f38ba8" }, { equals = "needs-review", dim = true }] },
+  ],
+]
+```
+
+## Keys in the popup
+
+| Key | Does |
+|---|---|
+| `j` `k` `↑` `↓` | move |
+| `⏎` | go to the pull request's worktree, making it with `wt switch pr:N` when there is none; a repo with no local checkout in `config.js` opens the browser |
+| `l` `→` | list the pull request's review threads, each one's card on the right |
+| `a` | hand the pull request to the agent in `config.js` (`agent`), in the workspace open on its worktree (a new tab there) or else a new workspace, with the task in `tasks` for what it needs: a review, comments to address, or failing CI |
+| `A` | approve someone else's pull request, after `y` |
+| `M` | merge your pull request when it is ready, with the project's `merge` method, after `y` |
+| `o` | open the pull request in the browser |
+| `d` | open the diff; on a pull request pushed after your review, only the commits since that review |
+| `n` | go to the next pull request that changed since the popup was last opened |
+| `x` | archive the pull request until something changes on it; on an archived one, list it again |
+| `X` | show or hide the archived ones |
+| `y` | copy the command a problem names (`pbcopy`, `wl-copy` or `xclip`) |
+| `r` | look again, and load every detail again |
+| `/` | filter: type part of what a row shows; `esc` clears the filter and gives the keys back |
+| `esc` | close |
+
+In the threads list:
+
+| Key | Does |
+|---|---|
+| `j` `k` `↑` `↓` | move |
+| `c` | reply: write it in `$EDITOR` (else `vi`), save and quit to send; an empty reply, or an editor that exits with an error, sends nothing |
+| `x` | resolve the thread, after `y` |
+| `h` `←` `esc` | back to the list |
+
+The header lists only the keys that act on the selected row. At a question, any key other than `y` sends nothing.
+
+Archived pull requests are kept on this machine only.
+
+## When it looks
+
+The plugin has no process of its own. It looks when Herdr starts, on the `refresh` action, each time the popup opens, on `r`, and on Herdr events (a workspace focused, an agent's status changed, a worktree created, opened or removed), at most once every 5 minutes. While looks keep failing they are spaced further apart, up to 30 minutes. `r`, the action and the popup always look at once.
+
+To look every 5 minutes even when nothing happens in Herdr, run the `refresh` action from a timer. With cron:
+
+```crontab
+*/5 * * * * /path/to/herdr plugin action invoke sheep-it.prs.refresh >/dev/null 2>&1
+```
+
+With launchd on macOS, save this as `~/Library/LaunchAgents/com.example.sheep-it-prs.plist` and run `launchctl load` on it:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.example.sheep-it-prs</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/path/to/herdr</string>
+    <string>plugin</string><string>action</string><string>invoke</string><string>sheep-it.prs.refresh</string>
+  </array>
+  <key>StartInterval</key><integer>300</integer>
+</dict>
+</plist>
+```
+
+## Limits
+
+- Alerts are posted for review requested, ready to merge and my CI failed, once each. The first look after install posts none. A toast cannot be clicked: the popup opens on the newest pull request you were alerted about and have not looked at yet.
+- Herdr drops a toast when no client is attached. A dropped alert is posted again at the next look. Alerts from one look are posted about a second apart, because Herdr shows only the first of several toasts sent within a second.
+- There is no count in a status row and no Dock badge. The counts are in the popup's header.
+- The plugin reports tokens only for pull requests in the repos of `config.js` that have a local checkout. It never reports them for a pull request from a fork, whose branch name says nothing about the local branch.
+- Each GitHub search stops at 30 results without saying so. One look costs about 40 of GitHub's 5000 GraphQL points an hour.
+- Code is coloured for Ruby, JavaScript and TypeScript, Python, YAML, JSON, shell, HCL and SQL, one line at a time, as in the mod.

@@ -1,0 +1,20 @@
+id = "sheep-it.worktrees"
+name = "New worktree"
+version = "0.1.0"
+min_herdr_version = "0.9.5"
+description = "Make or reuse a worktrunk worktree for a branch and open its workspace"
+platforms = ["macos", "linux"]
+
+[[actions]]
+id = "new"
+title = "New worktree"
+contexts = ["workspace"]
+command = ["sh", "../lib/node.sh", "new.mjs", "--open"]
+
+[[panes]]
+id = "new"
+title = "New worktree"
+placement = "popup"
+width = "60%"
+height = 8
+command = ["sh", "../lib/node.sh", "new.mjs"]

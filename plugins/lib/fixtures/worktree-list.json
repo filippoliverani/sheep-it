@@ -1,0 +1,35 @@
+{
+  "id": "cli:worktree:list",
+  "result": {
+    "source": {
+      "repo_key": "/private/path/to/app/.git",
+      "repo_name": "app",
+      "repo_root": "/path/to/app",
+      "source_checkout_path": "/path/to/app",
+      "source_workspace_id": "w2"
+    },
+    "type": "worktree_list",
+    "worktrees": [
+      {
+        "branch": "main",
+        "is_bare": false,
+        "is_detached": false,
+        "is_linked_worktree": false,
+        "is_prunable": false,
+        "label": "app",
+        "open_workspace_id": "w2",
+        "path": "/private/path/to/app"
+      },
+      {
+        "branch": "abc-1-fix",
+        "is_bare": false,
+        "is_detached": false,
+        "is_linked_worktree": true,
+        "is_prunable": false,
+        "label": "app",
+        "open_workspace_id": "w3",
+        "path": "/path/to/.herdr/worktrees/app/abc-1-fix"
+      }
+    ]
+  }
+}

@@ -1,0 +1,52 @@
+id = "sheep-it.prs"
+name = "Pull requests"
+version = "0.1.0"
+min_herdr_version = "0.9.5"
+description = "The open GitHub pull requests that are yours or ask something of you, with alerts and sidebar tokens"
+platforms = ["macos", "linux"]
+
+# Tokens are not restored after a server restart, so look again at start.
+[[startup]]
+command = ["sh", "../lib/tick.sh", "--force", "0", "look.mjs"]
+
+[[actions]]
+id = "open"
+title = "Pull requests"
+contexts = ["workspace"]
+command = ["sh", "../lib/node.sh", "cli.mjs", "--open"]
+
+[[actions]]
+id = "refresh"
+title = "Look at pull requests again"
+contexts = ["workspace"]
+command = ["sh", "../lib/tick.sh", "--force", "0", "look.mjs"]
+
+# No daemon: these events are the clock. tick.sh lets one look through every
+# 300 seconds, so frequent events (agent status changes) cost one stat call.
+[[events]]
+on = "workspace.focused"
+command = ["sh", "../lib/tick.sh", "300", "look.mjs"]
+
+[[events]]
+on = "pane.agent_status_changed"
+command = ["sh", "../lib/tick.sh", "300", "look.mjs"]
+
+[[events]]
+on = "worktree.created"
+command = ["sh", "../lib/tick.sh", "300", "look.mjs"]
+
+[[events]]
+on = "worktree.opened"
+command = ["sh", "../lib/tick.sh", "300", "look.mjs"]
+
+[[events]]
+on = "worktree.removed"
+command = ["sh", "../lib/tick.sh", "300", "look.mjs"]
+
+[[panes]]
+id = "review"
+title = "Pull requests"
+placement = "popup"
+width = "92%"
+height = "85%"
+command = ["sh", "../lib/node.sh", "cli.mjs"]

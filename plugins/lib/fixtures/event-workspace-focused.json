@@ -1,0 +1,7 @@
+{
+  "event": "workspace_focused",
+  "data": {
+    "type": "workspace_focused",
+    "workspace_id": "w2"
+  }
+}

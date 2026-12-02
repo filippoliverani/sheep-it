@@ -1,0 +1,42 @@
+#!/bin/sh
+# Every local check, for every mod of the checkout it is run in: usable as a pre-push hook.
+# It checks the working tree, not the commits being pushed: uncommitted changes count.
+# Usage: sh scripts/check.sh. Exits 1 when any part fails, after running them all.
+set -u
+
+# As a hook, $0 is the symlink in .git/hooks: find the checkout from git instead.
+root=$(git rev-parse --show-toplevel)
+cd "$root" || exit 1
+status=0
+
+command -v herdr-app >/dev/null || { echo "herdr-app not found: the mods cannot be checked" >&2; exit 1; }
+
+sh scripts/sync.sh || status=1
+
+# This checkout's own folders, not ~/.config/herdr-app/mods/<name>, which is the main checkout.
+for mod in */mods/*/; do
+  [ -e "$mod/mod.json" ] || continue
+  out=$(herdr-app check "$root/${mod%/}" 2>&1)
+  case "$out" in
+    *"check passed"*) ;;
+    *) echo "$out" >&2; status=1 ;;
+  esac
+done
+
+node --test prs/mods/prs/*.test.js work/mods/work/*.test.js worktrees/mods/worktree-new/*.test.js limits/mods/limits/*.test.js plugins/lib/*.test.mjs plugins/*/*.test.mjs || status=1
+
+cmp prs/mods/prs/problems.js work/mods/work/problems.js || status=1
+cmp prs/mods/prs/problems.test.js work/mods/work/problems.test.js || status=1
+cmp prs/mods/prs/trees.js work/mods/work/trees.js || status=1
+cmp prs/mods/prs/trees.test.js work/mods/work/trees.test.js || status=1
+
+git ls-files '*.js' '*.mjs' | xargs -n 1 node --check || status=1
+
+for f in plugins/lib/*.sh scripts/*.sh; do sh -n "$f" || status=1; done
+if command -v shellcheck >/dev/null; then
+  shellcheck --shell=sh --severity=warning plugins/lib/*.sh scripts/*.sh || status=1
+else
+  echo "shellcheck not found: shell scripts were only syntax-checked" >&2
+fi
+
+exit "$status"

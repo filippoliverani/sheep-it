@@ -1,0 +1,8 @@
+{
+  "place": "none",
+  "title": "Work",
+  "overlay": { "kind": "dialog", "width": 0.92, "height": 0.85 },
+  "palette": [
+    { "title": "Work: tickets, pull requests and worktrees", "command": "mod.open", "args": { "name": "work" }, "words": "issue tracker jira linear github pr ticket branch worktree switch" }
+  ]
+}

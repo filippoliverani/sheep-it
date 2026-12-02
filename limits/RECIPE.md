@@ -1,0 +1,66 @@
+# Claude limits
+
+A small dialog that shows how much of Claude's plan limits is used: each limit (the 5-hour session, the week across all models, the week for one model) with a bar, its percentage and when it resets, the share line under a per-model limit, and whether usage credits are on. It is what `/usage` in Claude Code shows, one key away, without starting an agent. Part of sheep-it, with Work, Pull requests and Worktrees.
+
+![Claude limits](preview.png)
+
+## What you see
+
+- **Dialog**, 460 wide and 380 high, on the popover background.
+- **Header**: "Claude limits" in 15px semibold on the left; on the right, in 11px dim, a spinner while a look runs, else when the last look worked (`Updated just now`, `Updated 12 min ago`), then `Esc`.
+- **Problem block**, under the header when the last look failed: a raised box (radius 7) with a `!` (yellow when it passes by itself: rate limit, no connection, not answering; red when it needs you: signed out, sign-in expired, a changed answer), what happened in plain words, what to do in dim, the raw detail in dim (truncated, full text as tooltip), and an accent `Try again`.
+- **Body**, a scrolling column, one block per limit with 14px between blocks:
+  - the limit's name in 12.8px (truncated, full name as tooltip); `near limit` or `limit reached` in 11px in the level's colour; the percentage in 12.8px semibold, right-aligned in a 52px slot;
+  - a 6px bar, 6px below: a raised track with an input-coloured border, filled to the percentage (held at 100) in the accent colour, yellow (`ansi3`) when near, red (`ansi1`) when reached;
+  - `resets Fri 04 Dec 17:10 · in 2 h 14 min` in 11px dim (local time; `resetting now` once passed; nothing when the endpoint gives no time);
+  - under a per-model limit, `16% of weekly used, allowance 50%` in 11px dim.
+- **Credits line** under a 1px border: `Usage credits: on` or `Usage credits: off (out of credits)` in 11.5px muted. Absent when the endpoint says nothing about credits.
+- **Footer**, 28px high under a 1px border: `r refresh` and `esc close`, the key in muted and the label in dim, 11px.
+
+All colours are the theme's.
+
+## How it behaves
+
+- Opening the dialog looks once, unless the last look is under 10 seconds old; then it draws what is there. `r` always looks again (not while a look runs), as does `Try again`. There is no timer: a closed dialog asks nothing.
+- While a look runs over rows already on screen, the rows stay and the header shows the spinner. Nothing moves.
+- The first open ever shows a spinner and `Loading…` where the rows go.
+- A failed look keeps the rows of the last one that worked, at 60% opacity under the problem block, and the header says how old they are. With no rows to keep, the problem block is alone.
+- An account with no limits says `This account has no plan limits to show.` in dim.
+- A limit is near from 80% and reached from 100%; a `severity` other than `"normal"` from the endpoint also counts as near. Over 100% the bar stays full and the number says the real value. The tag says it in words, so colour is never the only sign. Each bar announces `<name>: <percent>[, <tag>]` to a screen reader.
+- Long names truncate with a tooltip; a long credits reason wraps; six limits scroll inside the body while the header and footer stay. The dialog never resizes.
+- `esc` closes. The key that opened it closes it too (`mod.open` on an open mod closes it).
+- The dialog takes the keyboard when it opens, and again 600ms later.
+
+## Built from
+
+- One mod, `mods/limits/`. `mod.json`: `"place": "none"`, `"title": "Claude limits"`, a dialog overlay 460 by 380, one palette entry "Claude limits: session and weekly usage" running `mod.open {name: "limits"}`.
+- `usage.js`: no imports, four exports, with its `node --test` test beside it.
+  - `look(prev, { run, get, timeout, now })` resolves to the next `limits.data` and never rejects. `run` has the shape of `herdr`'s `exec`, `get` of `fetch`. The token: `security find-generic-password -s "Claude Code-credentials" -w`, else `sh -c 'cat "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/.credentials.json"'`, then `.claudeAiOauth.accessToken` of the JSON. The request: `GET https://api.anthropic.com/api/oauth/usage` with `Authorization: Bearer <token>` and `anthropic-beta: oauth-2025-04-20`, raced against 20 seconds. Names: `session` is "Session (5h)", `weekly_all` "Weekly (all models)", `weekly_scoped` "Weekly (<scope.model.display_name, else scope.surface, else scoped>)", any other kind in words (`monthly_pool` is "Monthly pool"). The percentage is `percent_precise`, else `percent`. A share comes from the `weekly_scoped_shares` entry whose `limit_index` is the limit's index. A failure keeps `prev`'s limits and sets `error.kind`: `signed-out` (no token; the endpoint is not asked), `expired` (401, 403), `rate` (429), `offline` (the request could not be made), `down` (5xx or no answer in time), `changed` (no `limits` list), `other`. The token is cut out of every error detail.
+  - `viewOf(data, now)` returns every string the dialog draws: `state` (`loading`, `ready`, `empty`, `failed`), the rows, the credits line, the problem and the `Updated …` text. Day and month names come from two arrays, not `Intl`.
+  - `due(data, now)`: whether an open should look.
+  - `demo(kind, now)`: built-in data for previews and checks. Kinds `full` (also `true`), `near`, `long` (six limits, the longest strings), `empty`, `failed`, `stale` (the full rows, 12 minutes old, no connection) and `loading` (no data).
+- `main.js`: the view. Props `{ demo: "<kind>" }` draws that demo and calls nothing; `herdr-app check` draws `stale`. It maps the view's strings to elements and holds no rule of its own.
+- `herdr` functions: `exec`, `props`, `shared`, `setShared`, `closeOverlay`, `theme`, `checking`. The app's `fetch`. From `gpui-base`: `v_flex`, `h_flex`, `Progress`, `ProgressTrack`, `ProgressIndicator`. The spinner is Herdr's `mods/workspace-chrome/spinner.svg`.
+- Shared state: `limits.data`, `{ at, got, limits: [{ kind, name, percent, severity, resetsAt, share }], credits: { on, reason } | null, error: { kind, detail } | null }`, written only by `look()` in `main.js`. Percentages and times only.
+- Programs: `security` (macOS) or `sh` and `cat`. Claude Code signed in on this machine.
+- `keys.json`: `cmd-u` opens and closes the dialog. That is a macOS key: on Linux, or where `cmd-u` is already taken, pick another key when merging it.
+
+## Watch out
+
+- The mod reads Claude Code's OAuth token (macOS Keychain item "Claude Code-credentials", else `~/.claude/.credentials.json`) and sends it to `api.anthropic.com` only. It stays inside `look`: it is never written to shared state, which Herdr saves to `shared.json`, nor to a toast or an error text.
+- The endpoint is undocumented and can change or close without notice. A changed answer says so and points at `/usage` in Claude Code.
+- The token expires; Claude Code renews it when it runs. After hours without Claude Code the dialog says the sign-in expired and keeps the last rows.
+- Herdr's `exec` read the Keychain without a permission prompt on the Mac it was built on. The credentials-file path was never run on Linux.
+- Near (80%) and reached (100%) are this mod's own thresholds. The endpoint's own `severity` turned `"warning"` at about 75% on a session limit: it counts as near too.
+- Usage credits are shown as on or off only, though the answer also carries spend and balance.
+- Opening the dialog over and over is held to one request per 10 seconds; a rate limit shows as a yellow problem.
+- The key press, `r`, `esc`, `Try again` and the tooltips were not pressed or hovered by the agent that built it; a live open in a throwaway window was captured.
+
+## Done when
+
+- `herdr-app check ~/.config/herdr-app/mods/limits` prints `check passed`, and `--print-spec` holds `ProgressIndicator`, "Session (5h)" and "No connection to api.anthropic.com." (the `stale` demo).
+- `node --test mods/limits/*.test.js` reports no failures.
+- With `{ demo: "near" }`, three bars: one yellow with `near limit`, two red and full with `limit reached`, one reading `112%`.
+- With `{ demo: "long" }`, the long model name ends in `…` and the body scrolls while the header and footer stay.
+- Opened on a signed-in Mac, the percentages match `/usage` in Claude Code in the same minute.
+- With Claude Code signed out, the dialog says to run `claude` and `/login`, and no request is sent.

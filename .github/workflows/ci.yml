@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      # `herdr-app check` needs the app, so it stays a local gate (see AGENTS.md).
+      - name: Tests
+        run: node --test prs/mods/prs/*.test.js work/mods/work/*.test.js worktrees/mods/worktree-new/*.test.js limits/mods/limits/*.test.js plugins/lib/*.test.mjs plugins/*/*.test.mjs
+      - name: JavaScript syntax
+        run: git ls-files '*.js' '*.mjs' | xargs -n 1 node --check
+      - name: Copied files
+        run: |
+          cmp prs/mods/prs/problems.js work/mods/work/problems.js
+          cmp prs/mods/prs/problems.test.js work/mods/work/problems.test.js
+          cmp prs/mods/prs/trees.js work/mods/work/trees.js
+          cmp prs/mods/prs/trees.test.js work/mods/work/trees.test.js
+      - name: Shell scripts
+        run: |
+          for f in plugins/lib/*.sh scripts/*.sh; do sh -n "$f"; done
+          shellcheck --shell=sh --severity=warning plugins/lib/*.sh scripts/*.sh

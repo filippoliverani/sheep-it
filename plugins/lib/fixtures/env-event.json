@@ -1,0 +1,15 @@
+{
+  "HERDR_BIN_PATH": "/opt/homebrew/bin/herdr",
+  "HERDR_ENV": "1",
+  "HERDR_PANE_ID": "w2:p1",
+  "HERDR_PLUGIN_CONFIG_DIR": "/path/to/xdg/herdr/plugins/config/sheep-it.prs",
+  "HERDR_PLUGIN_EVENT": "workspace.focused",
+  "HERDR_PLUGIN_ID": "sheep-it.prs",
+  "HERDR_PLUGIN_ROOT": "/private/path/to/proto/plugins/lib/prototype_prs",
+  "HERDR_PLUGIN_STATE_DIR": "/path/to/.local/state/herdr/plugins/sheep-it.prs",
+  "HERDR_SOCKET_PATH": "/path/to/xdg/herdr/herdr.sock",
+  "HERDR_TAB_ID": "w2:t1",
+  "HERDR_WORKSPACE_ID": "w2",
+  "TERM": "tmux-256color",
+  "TERM_PROGRAM": "tmux"
+}
