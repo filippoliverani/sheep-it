@@ -42,14 +42,33 @@ test("without an API key nothing is sent", async () => {
   assert.equal(s.calls.length, 0);
 });
 
-test("a ticket's text is its description, then its comments oldest first", async () => {
+test("a ticket's text is its description, then its comments newest first, and says so", async () => {
   const s = stub(ok({ issue: { description: "What it asks for.", comments: { nodes: [
+    { body: "First.", createdAt: "2026-01-02T10:00:00.000Z", user: { displayName: "alice" } },
     { body: "Second.", createdAt: "2026-02-03T10:00:00.000Z", user: null },
+  ] } } }));
+  const md = await tracker(s).detail("DEF-1");
+  assert.equal(md, "What it asks for.\n\n---\n\n### Comments (2) · newest first\n\n**?** · 2026-02-03\n\nSecond.\n\n**alice** · 2026-01-02\n\nFirst.");
+  assert.deepEqual(s.calls[0].body.variables, { id: "DEF-1" });
+});
+
+test("a single comment gets no order note", async () => {
+  const s = stub(ok({ issue: { description: "What it asks for.", comments: { nodes: [
     { body: "First.", createdAt: "2026-01-02T10:00:00.000Z", user: { displayName: "alice" } },
   ] } } }));
   const md = await tracker(s).detail("DEF-1");
-  assert.equal(md, "What it asks for.\n\n---\n\n### Comments (2)\n\n**alice** · 2026-01-02\n\nFirst.\n\n**?** · 2026-02-03\n\nSecond.");
-  assert.deepEqual(s.calls[0].body.variables, { id: "DEF-1" });
+  assert.ok(md.endsWith("\n\n---\n\n### Comments (1)\n\n**alice** · 2026-01-02\n\nFirst."), md);
+});
+
+test("a ticket with more comments than were read says so", async () => {
+  const nodes = [
+    { body: "First.", createdAt: "2026-01-02T10:00:00.000Z", user: { displayName: "alice" } },
+    { body: "Second.", createdAt: "2026-02-03T10:00:00.000Z", user: { displayName: "bob" } },
+  ];
+  const more = stub(ok({ issue: { description: "What it asks for.", comments: { pageInfo: { hasNextPage: true }, nodes } } }));
+  assert.ok((await tracker(more).detail("DEF-1")).endsWith("\n\n*Only 2 comments are shown: the rest are in Linear.*"));
+  const all = stub(ok({ issue: { description: "What it asks for.", comments: { pageInfo: { hasNextPage: false }, nodes } } }));
+  assert.ok((await tracker(all).detail("DEF-1")).endsWith("\n\nFirst."));
 });
 
 test("a ticket without a description says so", async () => {

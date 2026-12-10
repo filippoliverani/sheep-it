@@ -144,7 +144,7 @@ export async function ticketDetail(ticket) {
   return { md: (await trackerOf(ticket)?.detail?.(ticket.key)) ?? "" };
 }
 
-export const DEMO_DETAIL = { md: "What the ticket asks for, in Markdown.\n\n---\n\n### Comments (1)\n\n**alice** · 2026-01-01\n\nA comment on it." };
+export const DEMO_DETAIL = { md: "What the ticket asks for, in Markdown.\n\n---\n\n### Comments (2) · newest first\n\n**bob** · 2026-01-03\n\nA later answer.\n\n**alice** · 2026-01-01\n\nA comment on it." };
 
 export const DEMO_TRACKERS = [{ name: "Jira", icon: "mods/work/logo-jira.svg" }, { name: "Linear", icon: "mods/work/logo-linear.svg" }];
 

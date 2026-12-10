@@ -1,11 +1,10 @@
 import { stageOf } from "./statuses.js";
+import { commentsMd } from "./comments.js";
 
 const API = "https://api.linear.app/graphql";
 
 // How problems.js names this adapter's errors (`linear: …`) and the way to sign in again.
 export const source = { program: "linear", who: "Linear", hint: "Check the key that token() in config.js prints" };
-
-const day = (iso) => (iso ?? "").slice(0, 10);
 
 const TYPES = ["started", "unstarted", "backlog", "triage", "completed", "canceled"];
 const rank = (type) => {
@@ -51,11 +50,9 @@ export function linear({ workspace, token, startTask, fetch = globalThis.fetch }
       }));
     },
     async detail(key) {
-      const d = await gql(`query($id: String!) { issue(id: $id) { description comments(first: 50) { nodes { body createdAt user { displayName } } } } }`, { id: key });
-      const comments = [...(d.issue.comments?.nodes ?? [])].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-      const parts = [d.issue.description || "*No description.*"];
-      if (comments.length) parts.push("---", `### Comments (${comments.length})`, ...comments.map((c) => `**${c.user?.displayName ?? "?"}** · ${day(c.createdAt)}\n\n${c.body}`));
-      return parts.join("\n\n");
+      const d = await gql(`query($id: String!) { issue(id: $id) { description comments(first: 50) { pageInfo { hasNextPage } nodes { body createdAt user { displayName } } } } }`, { id: key });
+      const comments = (d.issue.comments?.nodes ?? []).map((c) => ({ author: c.user?.displayName, at: c.createdAt, body: c.body }));
+      return [d.issue.description || "*No description.*", commentsMd(comments, Boolean(d.issue.comments?.pageInfo?.hasNextPage), "Linear")].filter(Boolean).join("\n\n");
     },
     async transition(key, status) {
       const d = await gql(`query($id: String!) { issue(id: $id) { id team { states { nodes { id name } } } } }`, { id: key });
