@@ -24,6 +24,8 @@ node --test prs/mods/prs/*.test.js work/mods/work/*.test.js worktrees/mods/workt
 
 `sh scripts/check.sh` runs all of it for every mod; CI cannot run `herdr-app check`, so this script is the only place every mod is checked.
 
+`sh scripts/preview.sh <mod> <package>/preview.png` retakes a preview: the mod alone, from its demo rows, in a throwaway window, 1600px wide. Look at the picture before committing it.
+
 `herdr-app check` renders only the first frame from demo data. It does not press keys, run later async states or call GitHub. For anything a check cannot reach, look at the app (`herdr-app shot file.png`, `herdr-app status` for errors) or say plainly that it was not verified. The repo has no linter; use `node --check <file>` for syntax and `sh -n <file>` for the `.sh` files in `plugins/lib` and `scripts`. `.github/workflows/ci.yml` runs the tests, both syntax checks and `shellcheck` on every push, and that `problems.js`, `trees.js` and their tests are the same files in `prs` and `work`; it cannot run `herdr-app check`. `tsc -p <mod>/jsconfig.json` is not a gate: Herdr's type files give `theme()` colours and `shared()` types the mods cannot satisfy, so it reports errors on correct code, Herdr's own included.
 
 ## Conventions here
