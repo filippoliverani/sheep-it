@@ -139,3 +139,12 @@ test("an answer with no body is thrown as Linear's", async () => {
   const s = stub({ status: 200, body: null });
   await assert.rejects(tracker(s).tickets(), { message: /^linear: / });
 });
+
+test("a ticket's parts are its description and comments apart, for the mod to draw", async () => {
+  const s = stub(ok({ issue: { description: "What it asks for.", comments: { pageInfo: { hasNextPage: true }, nodes: [
+    { body: "First.", createdAt: "2026-01-02T10:00:00.000Z", user: { displayName: "alice" } },
+  ] } } }));
+  assert.deepEqual(await tracker(s).parts("DEF-1"), {
+    description: "What it asks for.", comments: [{ author: "alice", at: "2026-01-02T10:00:00.000Z", body: "First." }], more: true, who: "Linear",
+  });
+});

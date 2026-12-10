@@ -3,6 +3,7 @@ import { v_flex, h_flex, InputState, Input, ScrollHandle, TextView } from "gpui-
 import { spaces, panes, run, theme, props, shared, setShared, closeOverlay, openOverlay, notify, checking, window, appHome } from "herdr";
 import { config, configure } from "./settings.js";
 import { problemsOf } from "./problems.js";
+import { when } from "./comments.js";
 import { SOURCES, load, fresh, rowsOf, scopesOf, scopeFor, jump, repoFor, ticketDetail, slugOf, keyIn, worktreeFor, spaceAt, projectOf, trackerOf, DEMO, DEMO_DETAIL, DEMO_TRACKERS } from "./data.js";
 
 const CI = { SUCCESS: ["✓", "ansi2"], FAILURE: ["✗", "ansi1"], ERROR: ["✗", "ansi1"], PENDING: ["◌", "ansi3"], EXPECTED: ["◌", "ansi3"] };
@@ -413,10 +414,25 @@ export default class Work extends View {
       .when(moves.length > 0, (el) => el.child(h_flex().flex_none().flex_wrap().gap(6).items_center()
         .child(div().text_size(11.5).text_color(t.dim).child("Move to"))
         .children(moves.map((s, i) => this.button(`act-move-${i}`, this.confirm?.key === row.ticket.key && this.confirm.status === s ? `Confirm ${s}` : s, t, (cx) => this.arm(row.ticket, s, cx))))))
-      .child(div().id("work-body").flex_1().min_h(0).overflow_y_scrollbar().text_size(12.5).text_color(t.foreground)
-        .when(Boolean(d.loading), (el) => el.child(div().text_color(t.dim).child("Loading…")))
-        .when(Boolean(d.error), (el) => el.child(div().text_color(t.ansi1).child(`Could not load this ticket: ${String(d.error).split("\n")[0]} · ${cmd()}R tries again`)))
-        .when(Boolean(d.md), (el) => el.child(TextView.markdown(`md-${row.id}`, d.md ?? "").selectable(true))));
+      .child(v_flex().id("work-body").flex_1().min_h(0).gap(10).overflow_y_scrollbar().text_size(12.5).text_color(t.foreground)
+        .when(Boolean(d.loading), (el) => el.child(div().flex_none().text_color(t.dim).child("Loading…")))
+        .when(Boolean(d.error), (el) => el.child(div().flex_none().text_color(t.ansi1).child(`Could not load this ticket: ${String(d.error).split("\n")[0]} · ${cmd()}R tries again`)))
+        .when(Boolean(d.md) && Boolean(d.description), (el) => el.child(div().flex_none().child(TextView.markdown(`md-${row.id}`, d.description).selectable(true))))
+        .when(Boolean(d.md) && !d.description, (el) => el.child(div().flex_none().text_color(t.dim).child("No description.")))
+        .when(Boolean(d.heading), (el) => el.child(div().flex_none().pt(10).border_t(1).border_color(t.border).text_size(11.5).text_color(t.dim).child(d.heading)))
+        .children((d.comments ?? []).map((c) => this.comment(`md-${row.id}-c-${c.id}`, c, t)))
+        .when(Boolean(d.note), (el) => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child(d.note))));
+  }
+
+  comment(id, c, t) {
+    const who = c.author || "?";
+    return v_flex().flex_none().rounded(8).border_1().border_color(t.border).overflow_hidden()
+      .child(h_flex().h(32).flex_none().px(10).gap(8).items_center().bg(t.raised).border_b(1).border_color(t.border)
+        .child(h_flex().size(20).flex_none().rounded_full().items_center().justify_center().bg(t.raised).border_1().border_color(t.border)
+          .text_size(10).font_semibold().text_color(t.muted).child(who[0].toUpperCase()))
+        .child(div().min_w(0).truncate().text_size(12).font_semibold().text_color(t.foreground).child(who))
+        .child(div().flex_none().text_size(11).text_color(t.dim).child(`commented ${when(c.at)}`.trim())))
+      .child(div().px(12).py(10).child(TextView.markdown(id, c.body ?? "").selectable(true)));
   }
 
   unset(t) {

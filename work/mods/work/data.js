@@ -4,6 +4,7 @@ import { slugOf, rowsOf, scopesOf, scopeFor, jump, repoFor, keyFinder, patternOf
 import { treeIn } from "./trees.js";
 import { source as jiraSource } from "./jira.js";
 import { source as linearSource } from "./linear.js";
+import { ticketView } from "./comments.js";
 
 export const trackerOf = (ticket) => config.trackers[ticket.tracker] ?? null;
 export const projectOf = (data, ticket) => data?.projects?.find((p) => p.key === ticket.project) ?? null;
@@ -139,10 +140,14 @@ export async function load(prev, again = false, early = null) {
 }
 
 export async function ticketDetail(ticket) {
-  return { md: (await trackerOf(ticket)?.detail?.(ticket.key)) ?? "" };
+  const parts = await trackerOf(ticket)?.parts?.(ticket.key);
+  return parts ? ticketView(parts) : { md: (await trackerOf(ticket)?.detail?.(ticket.key)) ?? "" };
 }
 
-export const DEMO_DETAIL = { md: "What the ticket asks for, in Markdown.\n\n---\n\n### Comments (2) · newest first\n\n**bob** · 2026-01-03\n\nA later answer.\n\n**alice** · 2026-01-01\n\nA comment on it." };
+export const DEMO_DETAIL = ticketView({ description: "What the ticket asks for, in **Markdown**.\n\n- the first thing it needs\n- the second", who: "Jira", comments: [
+  { author: "alice", at: "2026-12-01T09:00:00Z", body: "A comment on it." },
+  { author: "bob", at: "2026-12-08T11:00:00Z", body: "A later answer, with `code` in it." },
+] });
 
 export const DEMO_TRACKERS = [{ name: "Jira", icon: "mods/work/logo-jira.svg" }, { name: "Linear", icon: "mods/work/logo-linear.svg" }];
 
