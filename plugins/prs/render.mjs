@@ -3,7 +3,7 @@
 // Colours are the 16 terminal colours; the terminal's theme decides them.
 import { config } from "../../prs/mods/prs/settings.js";
 import { apart, matching, changedSince, whatChanged, ageOf } from "../../prs/mods/prs/needs.js";
-import { checksShown } from "../../prs/mods/prs/details.js";
+import { checksShown, commentsHeading } from "../../prs/mods/prs/details.js";
 import { SOURCES } from "../../prs/mods/prs/data.js";
 import { problemsOf, waitOf } from "../../prs/mods/prs/problems.js";
 import { langOf, langNamed, tokens, hunkRows, segments } from "../../prs/mods/prs/code.js";
@@ -177,6 +177,7 @@ export function detailText(item, detail, width = 80, { since = 0, archived = fal
   if (d.error) lines.push(fg("red")(d.error));
   if (d.facts) lines.push(rule(`${bold(item.author)} ${dim("opened this pull request")}`, width), ...prose(d.body?.trim() || "No description.", width), "");
   for (const th of d.threads ?? []) lines.push(...card(th, width), "");
+  if (commentsHeading(d)) lines.push(dim(commentsHeading(d)), "");
   for (const c of d.comments ?? []) lines.push(rule(`${bold(c.author || "ghost")} ${dim(`commented ${ago(c.at)}`)}`, width), ...prose(c.body ?? "", width), "");
   return lines.join("\n");
 }

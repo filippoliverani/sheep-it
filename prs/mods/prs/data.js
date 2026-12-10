@@ -2,6 +2,7 @@ import { exec } from "herdr";
 import { config, listingOf } from "./settings.js";
 import { classify, heardOf } from "./needs.js";
 import { treeIn } from "./trees.js";
+import { newestFirst } from "./details.js";
 
 // The programs whose errors problems.js names (`gh: …`), and how to sign in again.
 export const SOURCES = { gh: { who: "GitHub", command: "gh auth login" } };
@@ -90,7 +91,7 @@ function checkState(c) {
 
 const DETAIL = `query($url:URI!){resource(url:$url){...on PullRequest{
   id body additions deletions changedFiles baseRefName
-  comments(last:30){nodes{author{login} createdAt body}}
+  comments(last:30){totalCount nodes{author{login} createdAt body}}
   latestReviews(first:20){nodes{author{login} state}}
   commits(last:1){nodes{commit{statusCheckRollup{contexts(first:50){nodes{__typename ...on CheckRun{name status conclusion} ...on StatusContext{context state}}}}}}}
   reviewThreads(first:100){nodes{id isResolved isOutdated path line viewerCanReply viewerCanResolve opening:comments(first:1){nodes{diffHunk}} comments(first:50){nodes{author{login} createdAt body}}}}
@@ -112,7 +113,8 @@ export async function detail(url) {
     checks: (p.commits?.nodes?.[0]?.commit?.statusCheckRollup?.contexts?.nodes ?? [])
       .map((c) => ({ name: c.name ?? c.context ?? "check", state: checkState(c) })).sort((a, b) => rank[a.state] - rank[b.state]),
     reviews: (p.latestReviews?.nodes ?? []).map((r) => ({ who: r.author?.login ?? "?", state: r.state })),
-    comments: (p.comments?.nodes ?? []).map(comment),
+    comments: newestFirst((p.comments?.nodes ?? []).map(comment)),
+    commentsTotal: p.comments?.totalCount,
     threads: [...threads.filter((t) => !t.resolved && !t.outdated), ...threads.filter((t) => t.resolved || t.outdated)],
   };
 }
@@ -199,7 +201,8 @@ export const DEMO_DETAIL = {
   facts: "+120 −40 · 6 files",
   checks: [{ name: "rspec", state: "FAILURE" }, { name: "lint", state: "SUCCESS" }],
   reviews: [{ who: "alice", state: "CHANGES_REQUESTED" }],
-  comments: [{ author: "alice", at: "2026-12-01T09:00:00Z", body: "Looks close." }],
+  comments: [{ author: "bob", at: "2026-12-01T11:00:00Z", body: "Green on my side." }, { author: "alice", at: "2026-12-01T09:00:00Z", body: "Looks close." }],
+  commentsTotal: 2,
   threads: [
     { id: "t1", resolved: false, outdated: false, path: "app/models/order.rb", line: 42, canReply: true, canResolve: true,
       hunk: "@@ -38,6 +38,7 @@ class Order\n   # Paid and not refunded.\n   def settled?\n-    Order.where(id: id, state: \"paid\").first\n+    order = Order.where(id: id, state: :paid).first\n+    order.present? && refunds.sum(:amount) < 100",

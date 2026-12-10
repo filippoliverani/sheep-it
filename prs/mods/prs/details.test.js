@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { afterRefresh, checksShown, stampOf, carried, due } from "./details.js";
+import { afterRefresh, checksShown, stampOf, carried, due, newestFirst, commentsHeading, commentIds } from "./details.js";
 
 test("a forced refresh drops a failed and a fetched detail, and keeps one still loading", () => {
   const details = {
@@ -82,4 +82,44 @@ test("a kept detail whose last update failed still says so at the next open", ()
   const kept = carried({ [URL1]: failed }, [item()]);
   assert.equal(kept[URL1].error, "gh: HTTP 502");
   assert.equal(due(kept[URL1], item()), false);
+});
+
+test("conversation comments are listed newest first, without touching the list given", () => {
+  const given = [
+    { author: "alice", at: "2026-12-01T09:00:00Z", body: "Nine." },
+    { author: "bob", at: "2026-12-01T11:00:00Z", body: "Eleven." },
+    { author: "me", at: "2026-12-01T10:00:00Z", body: "Ten." },
+  ];
+  assert.deepEqual(newestFirst(given), [
+    { author: "bob", at: "2026-12-01T11:00:00Z", body: "Eleven." },
+    { author: "me", at: "2026-12-01T10:00:00Z", body: "Ten." },
+    { author: "alice", at: "2026-12-01T09:00:00Z", body: "Nine." },
+  ]);
+  assert.deepEqual(given, [
+    { author: "alice", at: "2026-12-01T09:00:00Z", body: "Nine." },
+    { author: "bob", at: "2026-12-01T11:00:00Z", body: "Eleven." },
+    { author: "me", at: "2026-12-01T10:00:00Z", body: "Ten." },
+  ]);
+  assert.deepEqual(newestFirst(undefined), []);
+});
+
+test("the comments heading names the order, and says when only the newest were read", () => {
+  const one = { author: "alice", at: "2026-12-01T09:00:00Z", body: "Nine." };
+  const three = [one, one, one];
+  assert.equal(commentsHeading({ comments: [] }), "");
+  assert.equal(commentsHeading({ comments: [one] }), "Comments (1)");
+  assert.equal(commentsHeading({ comments: three, commentsTotal: 3 }), "Comments (3) · newest first");
+  assert.equal(commentsHeading({ comments: three, commentsTotal: 47 }), "Comments · newest 3 of 47");
+  assert.equal(commentsHeading({ comments: three }), "Comments (3) · newest first");
+  assert.equal(commentsHeading(undefined), "");
+});
+
+test("two comments by one author in the same second get distinct ids, and the others keep their time and author", () => {
+  const ids = commentIds([
+    { author: "bot", at: "2026-12-01T11:00:00Z", body: "Deployed." },
+    { author: "bot", at: "2026-12-01T11:00:00Z", body: "Deployed again." },
+    { author: "alice", at: "2026-12-01T09:00:00Z", body: "Nine." },
+  ]);
+  assert.deepEqual(ids, ["2026-12-01T11:00:00Z-bot", "2026-12-01T11:00:00Z-bot#2", "2026-12-01T09:00:00Z-alice"]);
+  assert.deepEqual(commentIds(undefined), []);
 });

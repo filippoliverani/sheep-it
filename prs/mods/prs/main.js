@@ -4,7 +4,7 @@ import { theme, settings, nextCommand, props, shared, setShared, closeOverlay, o
 import { config, configure, listingOf } from "./settings.js";
 import { load, detail, reply, resolve, approve, merge, worktreeFor, spaceAt, SOURCES, DEMO, DEMO_DETAIL, DEMO_ARCHIVED } from "./data.js";
 import { ageOf, alertsOf, unreadOf, matching, tokenOf, urlFor, stamped, changedSince, whatChanged, nextChanged, pillSays, archivedNow, apart, toggled, diffOf } from "./needs.js";
-import { afterRefresh, checksShown, carried, due, stampOf } from "./details.js";
+import { afterRefresh, checksShown, carried, due, stampOf, commentsHeading, commentIds } from "./details.js";
 import { problemsOf, loudest, waitOf } from "./problems.js";
 import { langOf, langNamed, tokens, hunkRows, segments } from "./code.js";
 
@@ -616,6 +616,7 @@ export default class Prs extends View {
     const i = row.item;
     const d = this.detailOf(i.url) ?? {};
     const name = (text) => this.mono(div().flex_none().px(6).rounded(5).bg(t.raised).text_size(11).text_color(t.accent)).child(text);
+    const ids = commentIds(d.comments);
     return pane
       .child(h_flex().flex_none().gap(8).items_start()
         .child(div().flex_1().min_w(0).text_size(15.5).font_semibold().text_color(t.foreground).child(i.title))
@@ -647,7 +648,8 @@ export default class Prs extends View {
       .child(v_flex().id("prs-detail").flex_1().min_h(0).gap(10).overflow_y_scrollbar().track_scroll(this.threadScroll).text_size(12.5).text_color(t.foreground)
         .when(Boolean(d.facts), (el) => el.child(this.box(`md-${i.url}`, i.author, "opened this pull request", null, d.body?.trim() || "*No description.*", t)))
         .children((d.threads ?? []).map((th, n) => this.card(th, n, i.url, t)))
-        .children((d.comments ?? []).map((c, m) => this.box(`md-${i.url}-c${m}`, c.author, "commented", c.at, c.body ?? "", t))));
+        .when(Boolean(commentsHeading(d)), (el) => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child(commentsHeading(d))))
+        .children((d.comments ?? []).map((c, m) => this.box(`md-${i.url}-c-${ids[m]}`, c.author, "commented", c.at, c.body ?? "", t))));
   }
 
   status(t) {

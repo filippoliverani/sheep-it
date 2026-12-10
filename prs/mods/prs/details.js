@@ -27,3 +27,23 @@ export function due(entry, item) {
   if (!entry) return true;
   return !entry.loading && Boolean(entry.stamp) && entry.stamp !== stampOf(item);
 }
+
+export const newestFirst = (comments) => [...(comments ?? [])].sort((a, b) => b.at.localeCompare(a.at));
+
+// Keyed by time and author, not position, so an id stays put when a newer comment lands on top; `#` cannot be in a login.
+export function commentIds(comments) {
+  const seen = new Map();
+  return (comments ?? []).map((c) => {
+    const id = `${c.at}-${c.author}`;
+    const n = (seen.get(id) ?? 0) + 1;
+    seen.set(id, n);
+    return n > 1 ? `${id}#${n}` : id;
+  });
+}
+
+export function commentsHeading({ comments = [], commentsTotal = comments.length } = {}) {
+  if (!comments.length) return "";
+  if (commentsTotal > comments.length) return `Comments · newest ${comments.length} of ${commentsTotal}`;
+  if (comments.length === 1) return "Comments (1)";
+  return `Comments (${comments.length}) · newest first`;
+}

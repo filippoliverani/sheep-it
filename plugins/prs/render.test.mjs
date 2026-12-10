@@ -29,3 +29,15 @@ test("a failed check is named, and running and passed ones are counted", () => {
 
   assert.match(text, /✗ rspec {2}◌ 1 running {2}✓ 14 passed/);
 });
+
+test("the detail lists the conversation under a heading that names the order", () => {
+  const text = plain(detailText(DEMO.items[4], DEMO_DETAIL, 100));
+
+  const heading = text.indexOf("Comments (2) · newest first");
+  assert.ok(heading > -1, text);
+  assert.ok(text.indexOf("README.md") < heading);
+  assert.ok(heading < text.indexOf("bob commented"));
+  assert.ok(text.indexOf("bob commented") < text.indexOf("alice commented"));
+  assert.match(plain(detailText(DEMO.items[4], { ...DEMO_DETAIL, commentsTotal: 47 }, 100)), /Comments · newest 2 of 47/);
+  assert.doesNotMatch(plain(detailText(DEMO.items[4], { ...DEMO_DETAIL, comments: [] }, 100)), /Comments/);
+});
