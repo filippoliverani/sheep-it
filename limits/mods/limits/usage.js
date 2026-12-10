@@ -1,7 +1,4 @@
-// Claude's plan limits, read the way Claude Code's /usage reads them: the OAuth
-// token Claude Code keeps (macOS Keychain, else its credentials file) sent to an
-// undocumented endpoint that can change without notice. No imports, so the app
-// and node both load it. The token stays inside `look`: never in what it returns.
+// The endpoint is undocumented and can change without notice. The token stays inside `look`: never in what it returns.
 
 const ENDPOINT = "https://api.anthropic.com/api/oauth/usage";
 const KEYCHAIN = ["find-generic-password", "-s", "Claude Code-credentials", "-w"];
@@ -78,7 +75,6 @@ function kindOf(status) {
   return "other";
 }
 
-// The next `limits.data`. Never rejects: a failure keeps `prev`'s limits and sets `error`.
 export async function look(prev, { run, get, timeout, now = Date.now }) {
   const at = now();
   let token = null;
@@ -181,7 +177,6 @@ function updatedOf(got, now) {
   return `Updated ${Math.floor(minutes / 1440)} d ago`;
 }
 
-// Every string the dialog draws, from `limits.data` and the time it is drawn at.
 export function viewOf(data, now) {
   if (!data) return { state: "loading", rows: [], credits: null, problem: null, updated: "" };
   const rows = (data.limits ?? []).map((limit, index) => rowOf(limit, index, now));
@@ -194,7 +189,6 @@ export function viewOf(data, now) {
   };
 }
 
-// An open within ten seconds of the last look draws what is there; `r` always looks.
 export const due = (data, now) => !data || now - data.at >= 10000;
 
 const MINUTE = 60000;
@@ -237,7 +231,6 @@ const DEMOS = {
   stale: (now) => ({ ...DEMOS.full(now), got: now - 12 * MINUTE, error: { kind: "offline", detail: "fetch failed" } }),
 };
 
-// Built-in `limits.data` for previews and `herdr-app check`; `true` is `full`, `loading` is no data yet.
 export function demo(kind, now) {
   if (kind === "loading") return null;
   return (DEMOS[kind] ?? DEMOS.full)(now);

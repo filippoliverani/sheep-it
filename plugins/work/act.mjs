@@ -1,21 +1,12 @@
-// What the picker does with a row, as main.js in the work mod does it: go to
-// its workspace (making the worktree first through worktrunk), start the agent
-// on a ticket, move a ticket. Moving is a real tracker write, so it happens
-// only after the person typed y. The session, programs, questions and tracker
-// are passed in, so tests run none of them.
 import { config } from "../../work/mods/work/settings.js";
 import { keyIn, slugOf, treeOn, trackerOf, projectOf, repoFor } from "../../work/mods/work/data.js";
 
-// The row a ticket's Enter acts on: its pull request or worktree with a
-// workspace, else, when the ticket has no workspace of its own, its first
-// worktree, else its first pull request (main.js:157).
 export const kidOf = (row) => row.kids.find((k) => k.space) ?? (row.space ? null : row.kids.find((k) => k.tree) ?? row.kids[0]) ?? null;
 
 export const urlOf = (row) => (row.kind === "ticket" ? trackerOf(row.ticket)?.url?.(row.ticket.key) ?? null : row.pr?.url ?? null);
 
 export const siteOf = (row) => (row.kind === "ticket" && trackerOf(row.ticket)?.name) || "browser";
 
-// What Enter does on the row, in the header's words (main.js:155-164).
 export function verbOf(row, data) {
   const homes = data?.repos ?? [];
   if (row.kind === "ticket") {
@@ -29,8 +20,6 @@ export function verbOf(row, data) {
   return homes.some((r) => r.slug === row.pr.repo) ? "make the worktree and open" : "open in browser";
 }
 
-// The statuses a ticket can be moved to; none while project names are being
-// read, or when its tracker cannot move tickets (main.js:353).
 export function movesOf(ticket, data) {
   if (data?.reading || !trackerOf(ticket)?.transition) return [];
   return (projectOf(data, ticket)?.statuses ?? []).filter((s) => s !== ticket.status);
@@ -51,8 +40,6 @@ async function worktreeOf(repo, pr, { exec, say }) {
   return made;
 }
 
-// Enter (main.js:166-204). `deps`: session, exec, browse(url), say(text),
-// start(ticket), looked() after a worktree was made.
 export async function go(row, data, deps) {
   if (!row || row.kind === "project") return;
   if (row.kind === "ticket") {
@@ -74,10 +61,6 @@ export async function go(row, data, deps) {
   await deps.looked?.();
 }
 
-// Starts the agent on a ticket in a new workspace on a checkout
-// (main.js:210-224). With several checkouts, `choose(repos, at)` asks which,
-// on the one last used for the ticket's project, and nothing starts until one
-// is chosen. `last` and `remember` are repos.json.
 export async function start(ticket, homes, { session, choose, last = {}, remember }) {
   if (!homes.length) throw new Error("config.js lists no local checkout");
   const repo = homes.length === 1 ? homes[0] : await choose(homes, repoFor(homes, last[ticket.project]));
@@ -87,8 +70,6 @@ export async function start(ticket, homes, { session, choose, last = {}, remembe
   return session.startAgent(repo.path, ticket.key, config.agent, task);
 }
 
-// Moves a ticket to one of `statuses`: `choose(statuses)` asks which, then
-// `ask()` asks y/N, and only y calls `transition(key, status)`.
 export async function move(ticket, statuses, { choose, ask, transition }) {
   if (!statuses.length) return { moved: false, note: `${ticket.key} cannot be moved from here` };
   const status = await choose(statuses);

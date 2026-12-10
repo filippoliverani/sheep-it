@@ -1,5 +1,4 @@
-// JSON files in the plugin's state dir, one writer per file. A write goes to a
-// temp file renamed over the old one, so a reader never sees half a file.
+// A write goes to a temp file renamed over the old one, so a reader never sees half a file.
 import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -25,7 +24,6 @@ export async function write(name, value) {
   await rename(temp, path);
 }
 
-// Creates the file `name` or updates its time, as `touch` does.
 export async function touch(name) {
   await mkdir(dir(), { recursive: true });
   await writeFile(join(dir(), name), "");
@@ -49,7 +47,6 @@ async function take(lock, staleMs) {
   return taken(lock);
 }
 
-// Makes the lock and leaves this process's pid in it.
 async function taken(lock) {
   if (!(await made(lock))) return false;
   await writeFile(join(lock, "pid"), String(process.pid));

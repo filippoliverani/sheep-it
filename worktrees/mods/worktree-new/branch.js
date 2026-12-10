@@ -1,7 +1,4 @@
-// Whether a branch exists, apart from main.js so a test can load it without herdr.
-
-// Whether `branch` exists in the repo at `folder`: a local branch, or a remote's,
-// which `wt switch` checks out as a local branch tracking it. `exec` is herdr's.
+// A remote's branch counts: `wt switch` checks it out as a local branch tracking it.
 export async function branchExists(exec, folder, branch) {
   const refs = await exec("git", ["for-each-ref", "--count=1", "--format=%(refname)", `refs/heads/${branch}`, `refs/remotes/*/${branch}`], { cwd: folder });
   return refs.code === 0 && refs.stdout.trim() !== "";

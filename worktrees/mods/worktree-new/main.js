@@ -1,17 +1,8 @@
-// New worktree, made by worktrunk: asks for a branch and goes to its worktree.
-// A branch that has one already is not made again: its space is selected, or
-// one is opened on it. Otherwise `wt switch <branch>` runs in the repo (with
-// `--create` when the branch is new), so worktrunk's hooks run and the checkout
-// lands where worktrunk puts it, next to the repo, and it opens as a space.
-// Opened as a dialog with props { folder }: any folder in the repo.
-// Local repos only: a repo on another machine keeps Herdr's own dialog.
-// Enter creates, Esc cancels.
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { run, props, closeOverlay, exec, theme, spaces, panes } from "herdr";
 import { targetOf } from "./branch.js";
 
-// The local space whose first terminal is in `path` (or below it), if any.
 function spaceAt(path) {
   const ps = panes();
   return spaces().filter((s) => !s.machine).find((s) => {
@@ -21,7 +12,6 @@ function spaceAt(path) {
   }) ?? null;
 }
 
-// Where `branch` is checked out among the repo's worktrees (the main one too), or null.
 async function treeOn(folder, branch) {
   const list = await exec("git", ["worktree", "list", "--porcelain"], { cwd: folder });
   if (list.code !== 0) return null;
@@ -61,7 +51,6 @@ export default class WorktreeNew extends View {
     cx.notify();
     cx.spawn(async (cx) => {
       try {
-        // An existing branch is switched to; only a new one is created.
         const { branch, create } = await targetOf(exec, folder, typed);
         let path = await treeOn(folder, branch);
         if (!path) {

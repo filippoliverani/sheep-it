@@ -1,12 +1,8 @@
-// Runs fzf on rows of tab-separated fields, the first `hidden` of them ids the
-// person does not see. The person's own FZF_DEFAULT_OPTS are left out: they
-// would change the popup's height, borders and keys.
+// The person's own FZF_DEFAULT_OPTS are left out: they would change the popup's height, borders and keys.
 import { spawn } from "node:child_process";
 
 const field = (value) => String(value ?? "").replace(/[\t\n\r]+/g, " ");
 
-// The text fzf reads: one line per row, fields joined by tabs. A `reload(…)`
-// command prints the same.
 export const format = (rows) => rows.map((row) => row.map(field).join("\t")).join("\n");
 
 export function pick(rows, { hidden = 1, expect = [], args = [] } = {}) {

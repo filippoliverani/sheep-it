@@ -1,16 +1,9 @@
-// The popup's writes to GitHub: reply, resolve, approve, merge. Colleagues see
-// every one, so resolve, approve and merge send nothing unless the person
-// types y at the question, an empty reply is not sent, and demo rows send
-// nothing. The writers, the question and the look after a write are passed
-// in, so tests never call gh.
 import { DEMO } from "../../prs/mods/prs/data.js";
 
 export const canApprove = (item) => Boolean(item) && !item.mine;
 
 export const canMerge = (item, method) => Boolean(item) && item.mine && item.reasons.includes("ready") && Boolean(method);
 
-// What handing a pull request to the agent asks of it, as the mod decides:
-// [the config.tasks key, the words in the key hint], or null.
 export function handoffOf(item) {
   const has = (...reasons) => reasons.some((r) => item.reasons.includes(r));
   if (!item.mine) return has("review-requested", "re-review") ? ["review", "review"] : null;
@@ -41,8 +34,6 @@ function refusal(kind, item, thread, method) {
   return null;
 }
 
-// Returns { sent, note }: note says why nothing was sent, and is null when the
-// person answered no. `compose()` asks for the reply's text, after the checks.
 export async function run(kind, { item, thread = null, method = null }, { writers, ask, compose, look }) {
   const refused = refusal(kind, item, thread, method);
   if (refused) return { sent: false, note: refused };

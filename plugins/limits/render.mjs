@@ -1,6 +1,3 @@
-// The view object of the limits mod's usage.js as terminal lines: the problem
-// first, then per limit its name, a 20-cell bar coloured by level, the
-// percentage and the tag in words, then the reset and share lines, then credits.
 import { fg, dim, bold, pad, cut } from "../lib/ansi.mjs";
 
 const COLOURS = { normal: fg("blue"), near: fg("yellow"), over: fg("red") };

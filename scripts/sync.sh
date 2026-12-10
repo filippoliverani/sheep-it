@@ -1,5 +1,4 @@
 #!/bin/sh
-# Copy Herdr's installed new-menu into worktree-new-menu, which extends it.
 # Usage, from anywhere: sh scripts/sync.sh. Run it again after a Herdr update.
 set -eu
 
@@ -25,7 +24,7 @@ if ! grep -q 'row(id, icon, name, action' "$dest" || ! grep -q 'this.row("worktr
   exit 1
 fi
 
-# Report when Herdr changed a mod we keep a close copy of. A warning only: a Herdr update must not block a push.
+# A warning only: a Herdr update must not block a push.
 drift() {
   if [ ! -f "$home/mods/$1/main.js" ]; then
     echo "$2: no installed $1 to compare with"

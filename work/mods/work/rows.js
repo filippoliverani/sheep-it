@@ -22,12 +22,9 @@ export function linkedTo(found, tickets, keyOf) {
 
 export const slugOf = (branch) => (branch ?? "").split("/").pop();
 
-// "owner/name" from a remote's URL: its last two path segments, whatever the
-// host (an SSH alias too), user or trailing `.git` and `/`.
 export const repoSlugOf = (url) => url.trim().match(/[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/)?.[1] ?? url.trim();
 
-// A stored look, or null when it is in an older shape or was made with other
-// trackers: a ticket's tracker is its index in config.trackers.
+// A ticket's tracker is its index in config.trackers, so a look made with other trackers is not usable.
 export function freshLook(data, trackers) {
   if (data?.v !== 3) return null;
   const names = trackers.map((t) => t.name);

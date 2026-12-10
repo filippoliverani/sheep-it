@@ -1,8 +1,3 @@
-// The Pull requests popup: fzf over the rows of data.json, the selected pull
-// request in the preview, and the mod's keys. fzf's bindings call back into
-// cli.mjs (rows, header, preview, act …), so everything the popup writes is
-// written here: opened.json, archived.json, and view.json, this popup's own
-// state (since when rows count as changed, archived shown, where the cursor goes).
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -27,18 +22,13 @@ const REGISTER = fileURLToPath(new URL("../lib/register.mjs", import.meta.url));
 const CLI = [process.execPath, "--import", REGISTER, fileURLToPath(new URL("./cli.mjs", import.meta.url))].map(quote).join(" ");
 const LOOK = fileURLToPath(new URL("./look.mjs", import.meta.url));
 
-// Every key the list acts on, and every other letter and digit, which would
-// otherwise be typed into the disabled query. `/` gives them to the filter.
-// The keys whose meaning depends on the row go through `cli.mjs key`.
+// Every other letter and digit is bound too: it would otherwise be typed into the disabled query. `/` gives them to the filter.
 const ZONED = ["x", "l", "right", "h", "left", "c", "a", "A", "M"];
 const ACTIONS = ["j", "k", "o", "d", "n", "X", "y", "r", "/", ...ZONED];
 const LETTERS = [..."abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"].filter((c) => !ACTIONS.includes(c));
 const KEYS = [...ACTIONS, ...LETTERS].join(",");
 const PREVIEW_SHARE = 0.6;
 
-// view.json also holds `zone` (the pull request whose threads are listed, or
-// null for the list), `jump` (where the next load puts the cursor) and `then`
-// (what the popup does with the accepted row: "handoff", else go).
 const ui = async () => (await state.read("view")) ?? { since: 0, showArchived: false, cursor: null, note: null, looked: true };
 const methodOf = (item) => config.projects.find((p) => p.name === item.project)?.merge ?? null;
 const listWidth = () => Math.floor((Number(process.env.FZF_COLUMNS) || process.stdout.columns || 120) * (1 - PREVIEW_SHARE)) - 8;
@@ -48,7 +38,6 @@ async function current() {
   return { data, archived: archived ?? {}, v, items: data?.items ?? [] };
 }
 
-// Details are cached per head commit; `cached` never fetches.
 const detailName = (item) => `detail-${tokenOf(item.url)}-${item.head}`;
 const cached = (item) => state.read(detailName(item));
 
@@ -64,8 +53,6 @@ async function detailOf(item) {
   return d;
 }
 
-// The pull request whose threads are listed, or null; a zone whose pull
-// request left the list goes back to the list.
 async function zoned({ items, v }) {
   if (!v.zone) return null;
   const item = items.find((i) => i.url === v.zone);
@@ -81,7 +68,6 @@ export async function rowsText() {
   return format(listRows(data, archived, v.since, "", v.showArchived, listWidth()));
 }
 
-// Only the keys that act on the selected row.
 function listKeys(item, d, data, archived, v) {
   const fold = v.showArchived ? "X hide archived" : "X show archived";
   if (!item) return ["n next changed", fold, "r refresh", "/ filter", "esc close"];
@@ -111,9 +97,7 @@ export async function headerText(kind, id) {
   return header(data, archived, v.since, v.note, width, listKeys(item, item && (await cached(item)), data, archived, v));
 }
 
-// Run on each load of the list: the first one puts the cursor on its row and
-// starts a forced look, whose rows replace these when it is done (reload-sync
-// keeps the list usable meanwhile). fzf keeps the cursor's index across reloads.
+// reload-sync keeps the list usable while the forced look runs; fzf keeps the cursor's index across reloads.
 export async function loaded() {
   const { data, archived, v } = await current();
   if (v.jump) {
@@ -128,7 +112,6 @@ export async function loaded() {
   return [at >= 0 && `pos(${at + 1})`, `reload-sync(${CLI} look)`].filter(Boolean).join("+");
 }
 
-// Forgets the loaded details: all of them, or one pull request's.
 async function forget(url = null) {
   const dir = process.env.HERDR_PLUGIN_STATE_DIR;
   const prefix = url ? `detail-${tokenOf(url)}-` : "detail-";
@@ -136,15 +119,12 @@ async function forget(url = null) {
   await Promise.all(names.filter((n) => n.startsWith(prefix)).map((n) => rm(join(dir, n), { force: true })));
 }
 
-// A forced look, `own` naming the pull request the person just changed. It
-// runs detached: fzf kills its commands when the popup closes, and the look
-// should still finish and write data.json.
+// Detached: fzf kills its commands when the popup closes, and the look should still finish and write data.json.
 async function lookNow(own = null) {
   const look = spawn(process.execPath, ["--import", REGISTER, LOOK, "--force", ...(own ? ["--own", own] : [])], { detached: true, stdio: "ignore" });
   await Promise.race([once(look, "exit"), once(look, "error")]);
 }
 
-// A forced look, then the rows; `again` (the r key) also forgets loaded details.
 export async function relook(again = false) {
   if (again) await forget();
   await lookNow();
@@ -179,7 +159,6 @@ function copy(text) {
   return false;
 }
 
-// One key from the person, raw: y, n, esc, enter… With no terminal, one line.
 async function keypress() {
   const input = process.stdin;
   if (!input.isTTY) {
@@ -211,8 +190,7 @@ async function pause(message) {
   await keypress();
 }
 
-// The reply's text, from $EDITOR (else vi) on an empty temp file. An editor
-// that exits with an error (vim's :cq) sends nothing.
+// An editor that exits with an error (vim's :cq) sends nothing.
 async function compose() {
   const dir = await mkdtemp(join(tmpdir(), "sheep-it-reply-"));
   const file = join(dir, "reply.md");
@@ -230,8 +208,7 @@ const saying = (label, write) => async (...args) => {
   return write(...args);
 };
 
-// reply, resolve, approve, merge: run by fzf's execute(), which gives this
-// process the terminal for the question, the editor and any error.
+// Run by fzf's execute(), which gives this process the terminal for the question, the editor and any error.
 async function send(verb, id) {
   const now = await current();
   const open = await zoned(now);
@@ -265,8 +242,6 @@ async function send(verb, id) {
 const WRITES = ["reply", "resolve", "approve", "merge"];
 const sending = (verb, id) => `execute(${CLI} act ${verb} ${quote(id)})+reload(${CLI} rows)`;
 
-// The fzf actions of a key whose meaning depends on the zone and the row;
-// nothing when the key does not act on it.
 export async function key(name, kind, id) {
   const now = await current();
   const { items, v } = now;
@@ -363,8 +338,6 @@ async function waitForEnter(message) {
   prompt.close();
 }
 
-// Hands the pull request to the configured agent, in a new tab of the workspace
-// open on its worktree or else a new workspace, with the task for what it needs.
 async function handoff(item) {
   const what = handoffOf(item);
   const repo = checkoutOf(item, config.projects);

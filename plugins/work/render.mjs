@@ -1,6 +1,3 @@
-// What the picker shows, as text: fzf rows for the list, the header with the
-// scope chips, and the right column (fzf's preview), laid out as main.js in
-// the work mod draws them. Colours are the 16 terminal colours.
 import { rowsOf, slugOf, projectOf, SOURCES } from "../../work/mods/work/data.js";
 import { problemsOf } from "../../work/mods/work/problems.js";
 import { dim, bold, fg, cut, pad, width as cells } from "../lib/ansi.mjs";
@@ -40,20 +37,16 @@ function rowText(r, width) {
   return line(`${r.child ? "     " : " "}${head} ${label}`, tail, width);
 }
 
-// Rows of [kind, id, text]: kind "project" for a head, which no key acts on,
-// else "ticket", "pr" or "tree", whose id is the mod's row id.
 export function listRows(data, filter, scope, sp, ps, width = 72) {
   return rowsOf(data, filter, sp, ps, scope).map((r) => [r.kind, r.id, rowText(r, width)]);
 }
 
-// "All 6  ABC 2  DEF 1  Other 3", the chosen one bold; nothing with fewer than two scopes.
 export function chips(scopes, chosen) {
   if (scopes.length < 2) return "";
   const all = [["All", scopes.reduce((n, s) => n + s.count, 0), null], ...scopes.map((s) => [s.key || "Other", s.count, s.key])];
   return all.map(([label, count, key]) => (key === chosen ? `${bold(fg(ACCENT)(label))} ${count}` : `${label} ${dim(String(count))}`)).join("  ");
 }
 
-// Parts joined by `sep`, a new line wherever the next part would pass `width`.
 function flow(parts, width, sep = " · ") {
   const lines = [];
   for (const part of parts) {
@@ -84,8 +77,6 @@ export function header(data, chipsLine, keys, width = 72) {
 
 const whereOf = (row) => (row.space ? `● open in workspace ${row.space.name ? `“${row.space.name}”` : row.space.id}` : row.tree ? "○ worktree without a workspace" : "no worktree yet");
 
-// The right column for one row. `detail` is what ticketDetail() returned,
-// `{ error }` when it failed, or null for a row that is not a ticket.
 export function detailText(row, data, detail = null, width = 80) {
   const p = row.pr;
   if (row.kind === "ticket") {

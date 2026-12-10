@@ -1,7 +1,5 @@
 #!/bin/sh
-# Every local check, for every mod of the checkout it is run in: usable as a pre-push hook.
-# It checks the working tree, not the commits being pushed: uncommitted changes count.
-# Usage: sh scripts/check.sh. Exits 1 when any part fails, after running them all.
+# Usage: sh scripts/check.sh, or as a pre-push hook. It checks the working tree, not the commits being pushed.
 set -u
 
 # As a hook, $0 is the symlink in .git/hooks: find the checkout from git instead.

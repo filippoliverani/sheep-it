@@ -1,8 +1,3 @@
-// New worktree, made by worktrunk: asks for a branch in the focused pane's
-// repo and opens its workspace. A branch with a worktree is not made again;
-// otherwise `wt switch <branch>` runs (with `--create` when the branch is new),
-// so worktrunk's hooks run. On failure the error stays until Enter.
-// `new.mjs --open` is the action: it opens this script as the popup.
 import { createInterface } from "node:readline/promises";
 
 const NEEDS_CHECKOUT = "sheep-it: this plugin needs the whole repository checkout (plugins/lib and the mods are missing)";
@@ -36,7 +31,7 @@ function switched(stdout) {
   }
 }
 
-// The worktree's path and its branch, which is not what was typed for a remote's branch.
+// The branch is not what was typed for a remote's branch.
 async function worktree(m, folder, typed) {
   const { branch, create } = await m.targetOf(m.exec, folder, typed);
   const existing = await treeOn(m, folder, branch);

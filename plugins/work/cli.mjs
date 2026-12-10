@@ -1,11 +1,3 @@
-// Entry point of the work plugin's popup, side panel and actions, and of the
-// commands its fzf keys run:
-//   cli.mjs                     the popup (pane "pick")
-//   cli.mjs --panel             the side panel (pane "panel")
-//   cli.mjs --open | --open-panel   the actions: open the popup or the panel
-//   cli.mjs --handoff           the action that opens a pull request in sheep-it.prs
-//   cli.mjs rows | loaded | look | refresh | header <id> | preview <id>
-//           scope <by> <id> | group <by> <id> | key <key> <kind> <id> | act <verb> <id>
 const NEEDS_CHECKOUT = "sheep-it: this plugin needs the whole repository checkout (plugins/lib and the mods are missing)";
 
 async function modules() {

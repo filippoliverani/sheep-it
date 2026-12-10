@@ -1,6 +1,3 @@
-// What the popup shows, as text: fzf rows for the list, the header, and the
-// right column (fzf's preview), laid out as main.js in the prs mod draws them.
-// Colours are the 16 terminal colours; the terminal's theme decides them.
 import { config } from "../../prs/mods/prs/settings.js";
 import { apart, matching, changedSince, whatChanged, ageOf } from "../../prs/mods/prs/needs.js";
 import { checksShown, commentsHeading } from "../../prs/mods/prs/details.js";
@@ -65,8 +62,6 @@ function section(rows, key, items, since, archived, width) {
   }
 }
 
-// Rows of [kind, id, text]: kind "head" for group and project lines, which no
-// action acts on, "item" for a pull request, whose id is its URL.
 export function listRows(data, archived, since, filter = "", showArchived = false, width = 72) {
   const { open, archived: hidden } = apart(matching(data?.items ?? [], filter, labelOf), archived ?? {});
   const rows = [];
@@ -86,7 +81,6 @@ export function listRows(data, archived, since, filter = "", showArchived = fals
 
 export const KEYS = ["⏎ go", "o browser", "d diff", "n next changed", "x archive", "X show archived", "y copy command", "r refresh", "/ filter", "esc close"];
 
-// Parts joined by `sep`, a new line wherever the next part would pass `width`.
 function flow(parts, width, sep = " · ") {
   const lines = [];
   for (const part of parts) {
@@ -156,8 +150,6 @@ function card(th, width, full = false) {
   return lines;
 }
 
-// The right column for one pull request. `detail` is what data.js's detail()
-// returned, `{ error }` when it failed, or null while it is not loaded.
 export function detailText(item, detail, width = 80, { since = 0, archived = false } = {}) {
   const d = detail ?? {};
   const name = (text) => fg(ACCENT)(text);
@@ -182,8 +174,6 @@ export function detailText(item, detail, width = 80, { since = 0, archived = fal
   return lines.join("\n");
 }
 
-// Rows of ["thread", thread id, text] for the threads of one pull request, in
-// the order detail() returns them: open ones first.
 export function threadRows(detail, width = 72) {
   return (detail?.threads ?? []).map((th) => {
     const last = th.comments.at(-1);
@@ -195,7 +185,6 @@ export function threadRows(detail, width = 72) {
   });
 }
 
-// The preview of one thread: its whole card, resolved and outdated ones too.
 export function threadText(item, th, width = 80) {
   return [`${bold(item.title)} ${dim(`#${item.number}`)}`, "", ...card(th, width, true)].join("\n");
 }

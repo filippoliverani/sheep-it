@@ -21,8 +21,7 @@ export async function configure(load = () => import("./config.js")) {
   }
 }
 
-// Where config.js lists `repo` ("owner/name"): its project and local checkout
-// (null when it names none). GitHub ignores case in both parts, so this does too.
+// GitHub ignores case in both parts of "owner/name", so this does too.
 export function listingOf(repo, projects = config.projects) {
   const [owner, name] = repo.toLowerCase().split("/");
   for (const project of projects) {

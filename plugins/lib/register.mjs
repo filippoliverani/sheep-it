@@ -1,6 +1,3 @@
-// Resolves "herdr" to the node shim, and a `./name.js` imported by the
-// config.js in the plugin's config dir to the same file in the mod folder
-// ($SHEEP_MOD_DIR), so an unchanged mod config.js loads from there.
 import { registerHooks } from "node:module";
 import { realpathSync } from "node:fs";
 import { dirname, resolve } from "node:path";

@@ -1,4 +1,3 @@
-// Run with: node --test worktrees/mods/worktree-new/branch.test.js
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -7,7 +6,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { branchExists, targetOf } from "./branch.js";
 
-// herdr's exec, on node.
 async function exec(cmd, args, { cwd }) {
   const r = spawnSync(cmd, args, { cwd, encoding: "utf8" });
   return { code: r.status, stdout: r.stdout, stderr: r.stderr };
@@ -18,7 +16,6 @@ function git(cwd, ...args) {
   assert.equal(r.status, 0, r.stderr);
 }
 
-// A clone of a repo with `main` and `feat`, on `main`, with no local `feat`.
 function clone() {
   const root = mkdtempSync(join(tmpdir(), "worktree-new-"));
   const origin = join(root, "origin");

@@ -1,10 +1,3 @@
-// The look, as look() in prs/mods/prs/main.js does it inside the app: load the
-// pull requests, mark what changed, post alerts, write data.json, and report
-// the sidebar tokens of each workspace on a listed pull request's worktree.
-// This file is the only writer of data.json. `node look.mjs [--force]` runs
-// one look; without --force a look that keeps failing is skipped (backoff).
-// `--own <url>` names the pull request the person just changed, so the change
-// is not marked as someone else's.
 import { existsSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -88,7 +81,6 @@ export async function look({ store, session, load, trees = async () => new Map()
   });
 }
 
-// A look that keeps failing waits longer each time, as the mod's badge copy does.
 export function backedOff(data, every, now) {
   if (!data?.errors?.length) return false;
   const wait = waitOf(problemsOf(data.errors, "r", SOURCES).map((p) => p.kind), data.fails ?? 1, every);
@@ -111,8 +103,6 @@ async function treesOf(items, projects) {
   return paths;
 }
 
-// Loads config.js from the plugin's config dir, in the mod's format. Its
-// `./x.js` imports resolve in the mod folder (lib/register.mjs).
 export async function boot() {
   process.env.SHEEP_MOD_DIR = MOD_DIR;
   const dir = process.env.HERDR_PLUGIN_CONFIG_DIR;

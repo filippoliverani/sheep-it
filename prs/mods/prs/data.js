@@ -4,7 +4,6 @@ import { classify, heardOf } from "./needs.js";
 import { treeIn } from "./trees.js";
 import { newestFirst } from "./details.js";
 
-// The programs whose errors problems.js names (`gh: …`), and how to sign in again.
 export const SOURCES = { gh: { who: "GitHub", command: "gh auth login" } };
 
 async function out(cmd, args, options = {}) {

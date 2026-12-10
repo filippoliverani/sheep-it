@@ -1,7 +1,4 @@
-// The running Herdr, through its CLI: workspaces and panes in the shape the
-// mods' spaceAt() reads, focus, open, start an agent, sidebar tokens, toasts.
-// Herdr does not normalise paths (/tmp and /private/tmp), so every path is
-// compared as its real path.
+// Herdr does not normalise paths (/tmp and /private/tmp), so every path is compared as its real path.
 import { realpathSync } from "node:fs";
 import { basename } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";

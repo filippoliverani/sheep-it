@@ -3,7 +3,6 @@ import { commentsMd } from "./comments.js";
 
 const API = "https://api.linear.app/graphql";
 
-// How problems.js names this adapter's errors (`linear: …`) and the way to sign in again.
 export const source = { program: "linear", who: "Linear", hint: "Check the key that token() in config.js prints" };
 
 const TYPES = ["started", "unstarted", "backlog", "triage", "completed", "canceled"];

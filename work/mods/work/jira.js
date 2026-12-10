@@ -3,7 +3,6 @@ import { adf } from "./adf.js";
 import { byCategory, stageOf } from "./statuses.js";
 import { commentsMd } from "./comments.js";
 
-// How problems.js names acli's errors (`acli: …`) and the way to sign in again.
 export const source = { program: "acli", who: "Jira", command: "acli jira auth login" };
 
 // acli retries a hung request after about 30 s: this leaves room for two retries.

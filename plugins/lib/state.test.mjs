@@ -42,7 +42,6 @@ test("what write() wrote, read() returns", async () => {
   assert.deepEqual(await read("data"), { items: [1], at: "now" });
 });
 
-// A lock left an hour ago by a look, holding the pid of the process that took it, or none.
 async function leftLock(pid) {
   const lock = join(process.env.HERDR_PLUGIN_STATE_DIR, "look.lock");
   await mkdir(lock);

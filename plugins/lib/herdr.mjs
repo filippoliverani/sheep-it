@@ -1,5 +1,4 @@
-// The `herdr` module the mods import, for node: only `exec`, as herdr.d.ts
-// describes it. `on` is ignored: a plugin runs on the server's machine.
+// `on` is ignored: a plugin runs on the server's machine.
 import { execFile } from "node:child_process";
 
 const MAX_BUFFER = 8 * 1024 * 1024;

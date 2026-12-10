@@ -1,8 +1,3 @@
-// Entry point of the prs plugin's popup, and of the commands its fzf keys run:
-//   cli.mjs                  the popup (pane "review")
-//   cli.mjs --open           the action: opens the popup
-//   cli.mjs rows | loaded | look | refresh | header <kind> <id> | preview <kind> <id>
-//           key <key> <kind> <id> | act <verb> [url or thread id]
 const NEEDS_CHECKOUT = "sheep-it: this plugin needs the whole repository checkout (plugins/lib and the mods are missing)";
 
 async function modules() {

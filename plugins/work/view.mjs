@@ -1,9 +1,3 @@
-// The Work picker: fzf over the rows of data.json, the selected row on the
-// right, and the mod's keys as ctrl and alt chords, so typing filters as in
-// the mod. fzf's bindings call back into cli.mjs (rows, header, preview, key,
-// act …). This file writes filter.json, repos.json, handoff.json and
-// view.json, the picker's own state (workspaces and panes when it opened,
-// where the cursor goes next, what the accepted row is for).
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { readdir, rm } from "node:fs/promises";
@@ -40,7 +34,6 @@ async function current() {
   return { data, scope: data ? scopeFor(data, filter, null, v.sp, v.ps) : null, v };
 }
 
-// A row by its id, whatever is typed and whichever scope is chosen.
 const rowOf = (data, v, id) => (data && id ? rowsOf(data, "", v.sp, v.ps).find((r) => r.id === id) ?? null : null);
 
 export async function rowsText() {
@@ -48,7 +41,6 @@ export async function rowsText() {
   return format(listRows(data, query(), scope, v.sp, v.ps, listWidth(v)));
 }
 
-// Only the keys that act on the selected row.
 function keysOf(row, data, v, several) {
   const around = [several && "ctrl-f alt-f scope", "alt-↑↓ group", "ctrl-r refresh", "esc close"];
   if (!row || row.kind === "project") return around.filter(Boolean);
@@ -65,9 +57,6 @@ export async function headerText(id) {
   return header(data, chips(scopes, scope), keysOf(rowOf(data, v, id), data, v, scopes.length > 1), listWidth(v) + 2);
 }
 
-// Run on each load of the list: puts the cursor on the row the picker opened
-// on or a scope change left it on, and the first time starts a look, whose
-// rows replace these when it is done.
 export async function loaded() {
   const { data, scope, v } = await current();
   if (!v.jump && v.looked) return "";
@@ -91,7 +80,6 @@ async function detailOf(ticket) {
   return d;
 }
 
-// Forgets the loaded tickets: all of them, or one.
 async function forget(ticket = null) {
   const dir = process.env.HERDR_PLUGIN_STATE_DIR;
   const prefix = ticket ? `${detailName(ticket)}.json` : "ticket-";
@@ -99,15 +87,12 @@ async function forget(ticket = null) {
   await Promise.all(names.filter((n) => n.startsWith(prefix)).map((n) => rm(join(dir, n), { force: true })));
 }
 
-// A look, detached: fzf kills its commands when the picker closes, and the
-// look should still finish and write data.json.
+// Detached: fzf kills its commands when the picker closes, and the look should still finish and write data.json.
 async function lookNow(again = false) {
   const look = spawn(process.execPath, ["--import", REGISTER, LOOK, ...(again ? ["--again"] : [])], { detached: true, stdio: "ignore" });
   await Promise.race([once(look, "exit"), once(look, "error")]);
 }
 
-// A look, the workspaces again, then the rows; `again` (ctrl-r) also reads
-// every project and ticket again.
 export async function relook(again = false) {
   if (again) await forget();
   await lookNow(again);
@@ -123,8 +108,6 @@ export async function preview(id) {
   return detailText(row, data, row.kind === "ticket" ? await detailOf(row.ticket) : null, width - 1);
 }
 
-// The next or previous scope: All, each project, Other. The cursor stays on
-// its row when that row is still listed.
 export async function rescope(by, id) {
   const { data, scope, v } = await current();
   if (!data) return;
@@ -134,8 +117,7 @@ export async function rescope(by, id) {
   await state.write("view", { ...v, jump: id || "first" });
 }
 
-// The first row of the next or previous group. fzf may still show rows from
-// before the last look: reload, and loaded() finds the row.
+// fzf may still show rows from before the last look: reload, and loaded() finds the row.
 export async function group(by, id) {
   const { data, scope, v } = await current();
   const to = jump(rowsOf(data, query(), v.sp, v.ps, scope), id, Number(by));
@@ -144,8 +126,6 @@ export async function group(by, id) {
   return `reload(${CLI} rows)`;
 }
 
-// The fzf actions of a key whose meaning depends on the row; nothing when the
-// key does not act on it.
 export async function key(name, _kind, id) {
   const { data, v } = await current();
   const row = rowOf(data, v, id);
@@ -167,7 +147,6 @@ function browse(url) {
   return exec(opener, [url]).catch(() => null);
 }
 
-// One key from the person, raw: y, n, esc, enter… With no terminal, one line.
 async function keypress() {
   const input = process.stdin;
   if (!input.isTTY) {
@@ -204,8 +183,7 @@ const choice = async (rows, prompt, at = 0) => {
   return chosen?.fields[0] ?? null;
 };
 
-// ctrl-t, run by fzf's execute(), which gives this process the terminal for
-// the second list, the question and any error.
+// Run by fzf's execute(), which gives this process the terminal for the second list, the question and any error.
 async function moveTicket(id) {
   const { data, v } = await current();
   const row = rowOf(data, v, id);
@@ -242,9 +220,7 @@ export async function act(verb, id) {
   return "";
 }
 
-// The action that opens a pull request in the prs plugin: a popup cannot open
-// another, so the picker leaves the URL in handoff.json, invokes this action
-// and exits; this waits until its popup is gone.
+// A popup cannot open another, so the picker leaves the URL in handoff.json, invokes this action and exits; this waits until its popup is gone.
 export async function handOn() {
   const h = await state.read("handoff");
   if (!h?.url) return 0;
@@ -276,8 +252,6 @@ async function prsInstalled() {
   }
 }
 
-// Starts the agent on a ticket; with several checkouts a second list asks
-// which, on the one last used for the ticket's project.
 async function startTicket(ticket, data, session) {
   const home = (r) => r.slug.split("/").pop();
   await start(ticket, data.repos ?? [], {
@@ -326,8 +300,6 @@ async function waitForEnter(message) {
   prompt.close();
 }
 
-// The popup, or with `panel` the side panel, which lists again after each
-// row it acts on, until esc.
 export async function view({ file, missing, error }, { panel = false } = {}) {
   if (missing || error) {
     const where = file ? file.replace(/\/config\.js$/, "") : "the plugin config dir (herdr plugin config-dir sheep-it.work)";

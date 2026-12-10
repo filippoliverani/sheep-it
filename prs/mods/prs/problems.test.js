@@ -2,7 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { problemOf, problemsOf, loudest, waitOf } from "./problems.js";
 
-// What each mod passes: who a program is, and how to sign in again.
 const SOURCES = {
   gh: { who: "GitHub", command: "gh auth login" },
   acli: { who: "Jira", command: "acli jira auth login" },

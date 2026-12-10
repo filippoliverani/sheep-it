@@ -39,7 +39,6 @@ const SYNTAX = { keyword: "ansi5", string: "ansi2", comment: "dim", number: "ans
 const hard = (text) => text.replaceAll(" ", "\u00a0");
 const HUNK_LINES = 6;
 
-// How the Shift key is written in a hint: the glyph on macOS, the word elsewhere.
 const shift = () => (window()?.platform === "macos" ? "⇧" : "Shift+");
 const shifted = (e, letter) => e.modifiers.shift && !e.modifiers.platform && !e.modifiers.control && !e.modifiers.alt && e.key.toLowerCase() === letter;
 

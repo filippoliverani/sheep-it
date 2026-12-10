@@ -1,8 +1,4 @@
-// What a failed source says, in plain words, and what to do about it. Kept
-// byte for byte the same in `prs` and `work`: a mod cannot import another's files.
-// A message starts with its program (`gh: …`). Each mod passes `sources`, the
-// programs it runs: { who, command } or { who, hint } for signing in again,
-// so a new tracker changes its own mod's table and not this file.
+// Kept byte for byte the same in `prs` and `work`: a mod cannot import another's files.
 
 const KINDS = [
   ["rate", /rate limit|HTTP 429/i],

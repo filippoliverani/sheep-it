@@ -1,9 +1,3 @@
-// The look, as refresh() in work/mods/work/main.js does it inside the app:
-// tickets, pull requests and worktrees through the mod's load(), written to
-// data.json, then `$ticket` on each workspace whose worktree branch, or that
-// branch's pull request, names a ticket key. This file is the only writer of
-// data.json. `node look.mjs [--again]`: --again also reads every project's
-// name and statuses again.
 import { existsSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -16,7 +10,6 @@ import { load, keyIn, fresh } from "../../work/mods/work/data.js";
 export const MOD_DIR = fileURLToPath(new URL("../../work/mods/work", import.meta.url));
 const SOURCE = "plugin:sheep-it.work";
 
-// A look in an older shape, or made with other trackers, is not used, as in the mod.
 export { fresh };
 
 function real(path) {
@@ -36,7 +29,6 @@ function placeOf(space, ps) {
   return ps.find((p) => tabs.has(p.tab) && p.cwd)?.cwd || space.folder;
 }
 
-// Workspace id -> the ticket key its worktree is on, or null.
 export function ticketsOn(data, sp, ps) {
   const keyOf = keyIn(data);
   const trees = onDisk(data).trees.sort((a, b) => b.path.length - a.path.length);
@@ -66,8 +58,6 @@ export async function look({ store, session, load, again = false }) {
   });
 }
 
-// Loads config.js from the plugin's config dir, in the mod's format. Its
-// `./jira.js` and `./linear.js` imports resolve in the mod folder (lib/register.mjs).
 export async function boot() {
   process.env.SHEEP_MOD_DIR = MOD_DIR;
   const dir = process.env.HERDR_PLUGIN_CONFIG_DIR;

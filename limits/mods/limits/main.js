@@ -1,9 +1,3 @@
-// Claude limits: each plan limit Claude Code's /usage shows (session, weekly,
-// per model), with its share line and whether usage credits are on. `look` in
-// usage.js reads Claude Code's OAuth token (macOS Keychain, else its credentials
-// file) and asks an undocumented endpoint on api.anthropic.com, which can change
-// without notice. Each open looks once unless the last look is under 10 s old;
-// `r` looks again, Esc closes. Writes `limits.data`; the token is never kept.
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Progress, ProgressTrack, ProgressIndicator } from "gpui-base";
 import { exec, props, shared, setShared, closeOverlay, theme, checking } from "herdr";

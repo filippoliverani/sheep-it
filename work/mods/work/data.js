@@ -11,8 +11,6 @@ export const keyIn = (data) => keyFinder(patternOf(data?.keys ?? []));
 export { slugOf, rowsOf, scopesOf, scopeFor, jump, repoFor };
 export const fresh = (data) => freshLook(data, config.trackers);
 
-// The programs whose errors problems.js names (`gh: …`), and how to sign in again.
-// A new tracker adds its adapter's `source` here.
 export const SOURCES = {
   gh: { who: "GitHub", command: "gh auth login" },
   ...Object.fromEntries([jiraSource, linearSource].map(({ program, ...s }) => [program, s])),

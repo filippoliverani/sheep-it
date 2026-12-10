@@ -1,6 +1,3 @@
-// Claude limits, the popup: looks once with the limits mod's usage.js and
-// prints its rows; `r` looks again, any other key closes. No state file: each
-// open looks. `show.mjs --open` is the action: it opens this script as the popup.
 import { once } from "node:events";
 
 const NEEDS_CHECKOUT = "sheep-it: this plugin needs the whole repository checkout (plugins/lib and the mods are missing)";

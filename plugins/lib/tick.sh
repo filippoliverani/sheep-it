@@ -1,7 +1,5 @@
 #!/bin/sh
-# Run a plugin's look at most once every <min-seconds>, then hand over to node.
 # Usage, from the plugin folder: sh ../lib/tick.sh [--force] <min-seconds> <script.mjs> [args]
-# --force skips the age test and is passed on to the script.
 set -u
 
 force=""

@@ -1,10 +1,3 @@
-// A worktree's menu, opened by `worktree-support` as a popup with props
-// { path, branch, machine, repoSpace, repoName, space, main, remove, pr, editors },
-// or a top-level space's with { kind: "space", path, machine, space, editors, git, linked }.
-// ↑/↓ move, Enter runs, Esc closes. New worktree opens `worktree-new`, which
-// creates through worktrunk; removing one runs the repo's own
-// `herdr.worktreeRemove` command, after asking.
-
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { run, props, closeOverlay, openOverlay, setShared, exec, theme, window } from "herdr";
@@ -18,7 +11,6 @@ function editorItems(p) {
       : e.cli ? exec(e.cli, [p.path]) : exec("open", ["-a", e.app, p.path])]);
 }
 
-// The folder in the system's file manager: Finder selects it, `xdg-open` opens it.
 function folderItems(p) {
   const mac = window()?.platform === "macos";
   return [
@@ -30,7 +22,6 @@ function folderItems(p) {
 }
 
 function items(p) {
-  // A top-level space row: where its terminal is now.
   if (p.kind === "space") return [
     ...editorItems(p),
     ...folderItems(p),
@@ -73,7 +64,6 @@ function items(p) {
   return list;
 }
 
-// Herdr's own removal of a worktree space, as the shipped menu offers it.
 const herdrRemove = (space, apart) => ["Remove worktree", "archive",
   () => openOverlay({ mod: "worktree", kind: "dialog", width: 440, height: 260, props: { space, action: "remove" } }), apart];
 
