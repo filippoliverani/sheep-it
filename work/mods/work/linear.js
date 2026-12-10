@@ -50,9 +50,10 @@ export function linear({ workspace, token, startTask, fetch = globalThis.fetch }
       }));
     },
     async detail(key) {
-      const d = await gql(`query($id: String!) { issue(id: $id) { description comments(first: 50) { pageInfo { hasNextPage } nodes { body createdAt user { displayName } } } } }`, { id: key });
+      // Linear pages newest first and has no direction argument, so `first` is the newest end; `last` would be the oldest.
+      const d = await gql(`query($id: String!) { issue(id: $id) { description comments(first: 50, orderBy: createdAt) { pageInfo { hasNextPage } nodes { body createdAt user { displayName } } } } }`, { id: key });
       const comments = (d.issue.comments?.nodes ?? []).map((c) => ({ author: c.user?.displayName, at: c.createdAt, body: c.body }));
-      return [d.issue.description || "*No description.*", commentsMd(comments, Boolean(d.issue.comments?.pageInfo?.hasNextPage), "Linear")].filter(Boolean).join("\n\n");
+      return [d.issue.description || "*No description.*", commentsMd(comments, { more: Boolean(d.issue.comments?.pageInfo?.hasNextPage) }, "Linear")].filter(Boolean).join("\n\n");
     },
     async transition(key, status) {
       const d = await gql(`query($id: String!) { issue(id: $id) { id team { states { nodes { id name } } } } }`, { id: key });

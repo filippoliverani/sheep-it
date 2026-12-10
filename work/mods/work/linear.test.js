@@ -52,6 +52,12 @@ test("a ticket's text is its description, then its comments newest first, and sa
   assert.deepEqual(s.calls[0].body.variables, { id: "DEF-1" });
 });
 
+test("a ticket's comments are read from the newest end, by creation time", async () => {
+  const s = stub(ok({ issue: { description: "What it asks for.", comments: { nodes: [] } } }));
+  await tracker(s).detail("DEF-1");
+  assert.match(s.calls[0].body.query, /comments\(first: 50, orderBy: createdAt\)/);
+});
+
 test("a single comment gets no order note", async () => {
   const s = stub(ok({ issue: { description: "What it asks for.", comments: { nodes: [
     { body: "First.", createdAt: "2026-01-02T10:00:00.000Z", user: { displayName: "alice" } },

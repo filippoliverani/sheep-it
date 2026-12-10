@@ -39,9 +39,10 @@ export function jira({ jql, url, startTask }) {
       return { key, name: JSON.parse(view).name ?? key, statuses: byCategory(JSON.parse(sample)) };
     })),
     async detail(key) {
+      // Jira's embedded `comment` field holds the latest 5000 comments; `comment list --order -created` would pin the end but drops dates and the ADF body.
       const i = JSON.parse(await acli("workitem", "view", key, "--fields", "summary,status,description,comment,priority,issuetype", "--json"));
       const comments = (i.fields.comment?.comments ?? []).map((c) => ({ author: c.author?.displayName, at: c.created, body: adf(c.body) }));
-      return [adf(i.fields.description) || "*No description.*", commentsMd(comments, Number(i.fields.comment?.total) > comments.length, "Jira")].filter(Boolean).join("\n\n");
+      return [adf(i.fields.description) || "*No description.*", commentsMd(comments, { total: Number(i.fields.comment?.total) }, "Jira")].filter(Boolean).join("\n\n");
     },
     async transition(key, status) {
       const r = await exec("acli", ["jira", "workitem", "transition", "--key", key, "--status", status, "--yes"], { timeout: TIMEOUT });
