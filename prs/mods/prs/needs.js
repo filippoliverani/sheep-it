@@ -137,3 +137,9 @@ export function diffOf(item) {
   const since = item.reasons.includes("re-review") && Boolean(item.reviewed) && item.reviewed !== item.head;
   return { url: since ? `${item.url}/files/${item.reviewed}..${item.head}` : `${item.url}/files`, since };
 }
+
+// paths: pull request url -> its worktree's top folder.
+export function itemAt(items, paths, path) {
+  if (!path) return null;
+  return items.find((i) => paths[i.url] && (path === paths[i.url] || path.startsWith(`${paths[i.url]}/`))) ?? null;
+}

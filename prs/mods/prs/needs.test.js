@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { classify, heardOf, alertsOf, unreadOf, matching, tokenOf, urlFor, stamped, changedSince, whatChanged, nextChanged, pillSays, archivedNow, apart, toggled, diffOf } from "./needs.js";
+import { classify, heardOf, alertsOf, unreadOf, matching, tokenOf, urlFor, stamped, changedSince, whatChanged, nextChanged, pillSays, archivedNow, apart, toggled, diffOf, itemAt } from "./needs.js";
 
 function pr(fields) {
   return {
@@ -305,4 +305,19 @@ test("a re-review asked by a comment alone, a pull request I never reviewed and 
   assert.deepEqual(diffOf(item({ head: "c1", reviewed: "c1", reasons: ["re-review"] })), whole);
   assert.deepEqual(diffOf(item({ head: "c2", reviewed: null, reasons: ["review-requested"] })), whole);
   assert.deepEqual(diffOf(item({ head: "c2", mine: true, reasons: ["ci-failed"] })), whole);
+});
+
+test("the pull request of a folder is the listed one whose worktree holds it", () => {
+  const seven = item({ url: "https://github.com/acme/shop/pull/7" });
+  const eight = item({ url: "https://github.com/acme/shop/pull/8" });
+  const paths = { [seven.url]: "/code/shop.fix", [eight.url]: "/code/shop.fixes" };
+  assert.equal(itemAt([seven, eight], paths, "/code/shop.fix"), seven);
+  assert.equal(itemAt([seven, eight], paths, "/code/shop.fixes/app/models"), eight);
+});
+
+test("a folder in no listed pull request's worktree, or no folder, has none", () => {
+  const seven = item({ url: "https://github.com/acme/shop/pull/7" });
+  assert.equal(itemAt([seven], { [seven.url]: "/code/shop.fix" }, "/code/shop"), null);
+  assert.equal(itemAt([seven], {}, "/code/shop.fix"), null);
+  assert.equal(itemAt([seven], { [seven.url]: "/code/shop.fix" }, null), null);
 });

@@ -144,6 +144,19 @@ export async function treeOn(repoPath, pr) {
   return treeIn(r.stdout, pr);
 }
 
+export async function treesOf(items) {
+  const listings = {};
+  const paths = {};
+  for (const item of items) {
+    const repo = listingOf(item.repo)?.checkout;
+    if (!repo) continue;
+    listings[repo] ??= await exec("git", ["worktree", "list", "--porcelain"], { cwd: repo }).then((r) => (r.code === 0 ? r.stdout : ""), () => "");
+    const path = treeIn(listings[repo], item);
+    if (path) paths[item.url] = path;
+  }
+  return paths;
+}
+
 export function spaceAt(path, sp, ps) {
   return sp.filter((s) => !s.machine).find((s) => {
     const tabs = new Set((s.tabs ?? []).map((c) => c.id));

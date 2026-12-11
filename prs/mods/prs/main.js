@@ -2,8 +2,8 @@ import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle, TextView, TextareaState, Textarea, InputState, Input } from "gpui-base";
 import { theme, settings, nextCommand, props, shared, setShared, closeOverlay, openOverlay, notify, setBadge, run, spaces, panes, checking, window, appHome } from "herdr";
 import { config, configure, listingOf } from "./settings.js";
-import { load, detail, reply, resolve, approve, merge, worktreeFor, spaceAt, SOURCES, DEMO, DEMO_DETAIL, DEMO_ARCHIVED } from "./data.js";
-import { ageOf, alertsOf, unreadOf, matching, tokenOf, urlFor, stamped, changedSince, whatChanged, nextChanged, pillSays, archivedNow, apart, toggled, diffOf } from "./needs.js";
+import { load, detail, reply, resolve, approve, merge, worktreeFor, spaceAt, treesOf, SOURCES, DEMO, DEMO_DETAIL, DEMO_ARCHIVED } from "./data.js";
+import { ageOf, alertsOf, unreadOf, matching, tokenOf, urlFor, stamped, changedSince, whatChanged, nextChanged, pillSays, archivedNow, apart, toggled, diffOf, itemAt } from "./needs.js";
 import { afterRefresh, checksShown, carried, due, stampOf, commentsHeading, commentIds } from "./details.js";
 import { problemsOf, loudest, waitOf } from "./problems.js";
 import { langOf, langNamed, tokens, hunkRows, segments } from "./code.js";
@@ -74,6 +74,9 @@ export default class Prs extends View {
     this.badge = Boolean(p.badge);
     this.overlay = p.overlay ?? null;
     this.wanted = p.select ?? null;
+    this.alone = Boolean(p.alone);
+    this.at = p.at ?? null;
+    this.landing = Boolean(this.at || this.alone);
     this.loading = false;
     this.ready = false;
     this.missing = null;
@@ -139,8 +142,39 @@ export default class Prs extends View {
     cx.timer.after(600, () => this.handle.focus());
     setShared("prs.opened", Date.now());
     setBadge(null);
-    this.start(cx, (cx) => this.refresh(cx));
+    this.start(cx, async (cx) => {
+      if (this.landing) await this.land(cx);
+      this.refresh(cx);
+    });
     cx.spawn(async (cx) => { for (;;) { this.picked(await nextCommand()); cx.notify(); } });
+  }
+
+  // The pull request asked for by place (`at`) or alone by url: looked for in the stored look, then in a new one.
+  async land(cx) {
+    const find = async () => {
+      const items = shared("prs.data")?.items ?? [];
+      return this.at ? itemAt(items, await treesOf(items), this.at.path) : items.find((i) => i.url === this.wanted) ?? null;
+    };
+    let item = await find();
+    if (!item && Date.now() - (shared("prs.data")?.at ?? 0) >= 30000) {
+      this.loading = true;
+      cx.notify();
+      await this.look();
+      this.loading = false;
+      item = await find();
+    }
+    const placed = Boolean(this.at);
+    this.at = null;
+    this.landing = false;
+    if (item) {
+      this.select(item.url);
+      this.wanted = item.url;
+      this.revealed = false;
+    } else if (this.alone) {
+      notify({ title: placed ? "No listed pull request for this space" : "That pull request is not listed", level: "info" });
+      this.done();
+    } else this.note = "No listed pull request is on this space";
+    cx.notify();
   }
 
   shown(command) {
@@ -208,7 +242,7 @@ export default class Prs extends View {
 
   current() {
     const pick = this.rows().filter((r) => r.kind === "item");
-    return pick.find((r) => r.id === this.sel) ?? pick[0] ?? null;
+    return pick.find((r) => r.id === this.sel) ?? (this.alone && !this.demo ? null : pick[0]) ?? null;
   }
 
   detailOf(url) {
@@ -443,6 +477,7 @@ export default class Prs extends View {
       cx.stop_propagation();
       return cx.notify();
     }
+    if (this.alone && ((this.zone !== "threads" && k === "x") || shifted(e, "x") || k === "n" || k === "/")) return;
     if (k === "l" || k === "right") { if (this.threadsOf(item?.url).length) { this.zone = "threads"; this.threadScroll.scroll_to_item(this.thread + 1); } }
     else if (k === "h" || k === "left") this.zone = "list";
     else if (this.zone === "threads" && (k === "down" || k === "j" || k === "up" || k === "k")) {
@@ -605,7 +640,8 @@ export default class Prs extends View {
   }
 
   detail(row, t) {
-    const pane = v_flex().flex_1().min_w(0).h_full().p(14).gap(10).border_l(1).border_color(t.border);
+    const pane = v_flex().flex_1().min_w(0).h_full().p(14).gap(10).when(!this.alone, (el) => el.border_l(1).border_color(t.border));
+    if (!row && this.alone) return pane.child(div().text_color(t.dim).child(this.landing ? "Looking for this space’s pull request…" : "This pull request left the list."));
     if (!row && this.filter.trim()) return pane;
     if (!row && this.data()?.errors?.length) return pane;
     const hidden = !row && this.data() && !this.showArchived ? apart(this.data().items ?? [], this.marks()).archived.length : 0;
@@ -694,14 +730,15 @@ export default class Prs extends View {
     if (this.replying) return `${window()?.platform === "macos" ? "⌘" : "Ctrl+"}⏎ send  ·  esc cancel`;
     if (this.filtering) return "type to filter  ·  ↑↓ move  ·  ⏎ keep  ·  esc clear";
     const thread = item && this.threadsOf(item.url)[this.thread];
-    if (this.zone === "threads") return [["j k", "thread"], thread?.canReply && ["c", "reply"], thread?.canResolve && !thread.resolved && ["x", "resolve"], ["h", "list"]].filter(Boolean);
+    if (this.zone === "threads") return [["j k", "thread"], thread?.canReply && ["c", "reply"], thread?.canResolve && !thread.resolved && ["x", "resolve"], ["h", this.alone ? "back" : "list"]].filter(Boolean);
     const handoff = item && checkoutOf(item) && handoffOf(item);
-    const keys = [item && (checkoutOf(item) ? ["⏎", "worktree"] : ["⏎", "browser"]), ["j k", "move"], this.threadsOf(item?.url).length && ["l", "threads"],
+    const listed = !this.alone;
+    const keys = [item && (checkoutOf(item) ? ["⏎", "worktree"] : ["⏎", "browser"]), listed && ["j k", "move"], this.threadsOf(item?.url).length && ["l", "threads"],
       handoff && ["a", `${handoff[1]} with ${config.agent[0]}`], this.canApprove(item) && [`${shift()}A`, "approve"], this.canMerge(item) && [`${shift()}M`, "merge"],
-      item && (archivedNow(item, this.marks()) ? ["x", "list again"] : ["x", "archive"]),
-      apart(this.data()?.items ?? [], this.marks()).open.some((i) => changedSince(i, this.since)) && ["n", "next changed"],
-      item && diffOf(item).since ? ["d", "diff since my review"] : ["d", "diff"], !(item && !checkoutOf(item)) && ["o", "browser"], ["/", "filter"],
-      apart(this.data()?.items ?? [], this.marks()).archived.length > 0 && [`${shift()}X`, `${this.showArchived ? "hide" : "show"} archived`],
+      listed && item && (archivedNow(item, this.marks()) ? ["x", "list again"] : ["x", "archive"]),
+      listed && apart(this.data()?.items ?? [], this.marks()).open.some((i) => changedSince(i, this.since)) && ["n", "next changed"],
+      item && diffOf(item).since ? ["d", "diff since my review"] : ["d", "diff"], !(item && !checkoutOf(item)) && ["o", "browser"], listed && ["/", "filter"],
+      listed && apart(this.data()?.items ?? [], this.marks()).archived.length > 0 && [`${shift()}X`, `${this.showArchived ? "hide" : "show"} archived`],
       problemsOf(this.data()?.errors ?? [], "r", SOURCES).some((p) => p.command) && ["y", "copy command"], ["r", "refresh"]];
     return keys.filter(Boolean);
   }
@@ -734,7 +771,7 @@ export default class Prs extends View {
     if (!this.revealed && this.sel && archivedNow({ url: this.sel, changed: (this.data()?.items ?? []).find((i) => i.url === this.sel)?.changed }, this.marks())) this.showArchived = true;
     const rows = this.rows();
     const pick = rows.filter((r) => r.kind === "item");
-    const sel = pick.find((r) => r.id === this.sel) ?? pick[0] ?? null;
+    const sel = pick.find((r) => r.id === this.sel) ?? (this.alone && !this.demo ? null : pick[0]) ?? null;
     if (!this.revealed && sel && sel.id === this.sel) {
       this.revealed = true;
       this.scroll.scroll_to_item(rows.indexOf(sel));
@@ -742,26 +779,26 @@ export default class Prs extends View {
     this.want(sel, cx);
     const said = this.hints(sel?.item);
     const move = (by) => {
-      if (!pick.length) return;
+      if (this.alone || !pick.length) return;
       const next = pick[(Math.max(0, pick.indexOf(sel)) + by + pick.length) % pick.length];
       this.select(next.id);
       this.scroll.scroll_to_item(rows.indexOf(next));
     };
     return v_flex().id("prs").track_focus(this.handle).size_full().min_h(0).bg(t.popover).text_size(12.8)
       .on_key_down((e, cx) => this.key(e, cx, move))
-      .child(h_flex().flex_none().px(14).py(10).gap(12).items_center().border_b(1).border_color(t.border)
+      .when(!this.alone, (el) => el.child(h_flex().flex_none().px(14).py(10).gap(12).items_center().border_b(1).border_color(t.border)
         .child(image("mods/prs/sheep.png").size(28).flex_none())
         .child(div().flex_none().text_size(14).font_semibold().text_color(t.foreground).child("Pull requests"))
         .child(h_flex().h(36).flex_1().min_w(0).px(10).gap(8).items_center().rounded(9).border_1().border_color(this.filtering ? t.accent : t.border).bg(t.background)
           .child(svg("mods/workspace-chrome/search.svg").size(15).flex_none().text_color(t.dim))
           .child(Input.new(this.input).flex_1().h_full().text_size(12.8).text_color(t.foreground)))
-        .child(this.status(t)))
+        .child(this.status(t))))
       .child(this.missing ? this.unset(t) : h_flex().flex_1().min_h(0).items_start()
-        .child(v_flex().w(390).flex_none().h_full().min_h(0)
+        .when(!this.alone, (el) => el.child(v_flex().w(390).flex_none().h_full().min_h(0)
           .when(Boolean(this.data()?.errors?.length), (el) => el.child(this.problems(t)))
           .child(v_flex().id("prs-list").flex_1().min_h(0).pt(4).pb(8).overflow_y_scrollbar().track_scroll(this.scroll)
             .when(!rows.length && Boolean(this.filter.trim()), (el) => el.child(div().p(14).text_color(t.dim).child(`Nothing matches “${this.filter.trim()}”.`)))
-            .children(rows.map((r) => this.row(r, t, r === sel)))))
+            .children(rows.map((r) => this.row(r, t, r === sel))))))
         .child(this.detail(sel, t)))
       .child(h_flex().h(28).flex_none().px(14).items_center().border_t(1).border_color(t.border).text_size(11)
         .text_color(this.busy ? t.working : this.confirm ? t.ansi3 : t.dim)
