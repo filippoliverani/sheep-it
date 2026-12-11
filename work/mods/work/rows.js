@@ -176,3 +176,19 @@ export function rowsOf(data, filter, sp, ps, only = null) {
   }
   return out;
 }
+
+export function rowAt(rows, at) {
+  if (!at?.path && !at?.space) return null;
+  const inside = (path) => Boolean(at.path && path && (at.path === path || at.path.startsWith(`${path}/`)));
+  const here = (r) => inside(r.tree?.path) || Boolean(at.space && r.space?.id === at.space);
+  const ticket = rows.find((r) => r.kind === "ticket" && (here(r) || r.kids.some(here)));
+  if (ticket) return ticket.id;
+  return rows.find((r) => (r.kind === "pr" || r.kind === "tree") && here(r))?.id ?? null;
+}
+
+// null: wait for the look that could hold the place. `{ id: null }`: nothing is there.
+export function landingAt(rows, at, final) {
+  if (!at) return null;
+  const id = rowAt(rows, at);
+  return id || final ? { id } : null;
+}

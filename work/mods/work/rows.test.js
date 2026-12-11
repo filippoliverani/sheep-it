@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { keyFinder, patternOf, slugOf, rowsOf, filterOf, scopesOf, scopeFor, jump, repoFor, ticketsOf, missing, projectsFrom, linkedTo, repoSlugOf, freshLook } from "./rows.js";
+import { keyFinder, patternOf, slugOf, rowsOf, rowAt, landingAt, filterOf, scopesOf, scopeFor, jump, repoFor, ticketsOf, missing, projectsFrom, linkedTo, repoSlugOf, freshLook } from "./rows.js";
 
 const keyIn = keyFinder("ABC-\\d+");
 
@@ -179,6 +179,44 @@ test("a ticket's own space is the one named after its key", () => {
 test("a space named after ABC-12 is not ABC-1's", () => {
   const sp = [{ id: "s1", named: true, name: "ABC-12 later", tabs: [] }];
   assert.equal(rows("", sp).find((r) => r.id === "t:ABC-1").space, null);
+});
+
+test("rowAt gives the ticket whose worktree is at the path", () => {
+  assert.equal(rowAt(rows(), { path: "/src/shop.more", space: null }), "t:ABC-1");
+  assert.equal(rowAt(rows(), { path: "/src/shop.fix-it", space: null }), "t:ABC-1");
+});
+
+test("rowAt gives the ticket whose named space is the one asked", () => {
+  const sp = [{ id: "s1", name: "ABC-2 start", named: true, folder: "/src/shop", tabs: [] }];
+  const data = { ...DATA, trees: [...DATA.trees, { repo: "acme/shop", path: "/src/shop", branch: "main" }] };
+  assert.equal(rowAt(rows("", sp, [], data), { path: "/src/shop", space: "s1" }), "t:ABC-2");
+});
+
+test("rowAt gives a loose pull request or worktree row by path", () => {
+  assert.equal(rowAt(rows(), { path: "/src/shop.spike", space: null }), "w:/src/shop.spike");
+  const data = { ...DATA, trees: [...DATA.trees, { repo: "acme/shop", path: "/src/shop.pr-8", branch: "me/pr-8" }] };
+  assert.equal(rowAt(rows("", [], [], data), { path: "/src/shop.pr-8", space: null }), "p:https://example.com/8");
+});
+
+test("rowAt gives the row of the worktree a folder is in, not of one whose name starts the same", () => {
+  assert.equal(rowAt(rows(), { path: "/src/shop.more/lib", space: null }), "t:ABC-1");
+  assert.equal(rowAt(rows(), { path: "/src/shop.spike/app/models", space: null }), "w:/src/shop.spike");
+  assert.equal(rowAt(rows(), { path: "/src/shop.spikes", space: null }), null);
+});
+
+test("rowAt gives null for a place nothing is at", () => {
+  assert.equal(rowAt(rows(), { path: "/nowhere", space: "none" }), null);
+  assert.equal(rowAt(rows(), { path: null, space: null }), null);
+  assert.equal(rowAt(rows(), null), null);
+});
+
+test("landingAt lands on the row at the place at once, and gives up on a place nothing is at only once no look is coming", () => {
+  const nowhere = { path: "/nowhere", space: "none" };
+
+  assert.deepEqual(landingAt(rows(), { path: "/src/shop.more", space: null }, false), { id: "t:ABC-1" });
+  assert.equal(landingAt(rows(), nowhere, false), null);
+  assert.deepEqual(landingAt(rows(), nowhere, true), { id: null });
+  assert.equal(landingAt(rows(), null, true), null);
 });
 
 test("a scope leaves one group's rows: a project's, or Other's", () => {

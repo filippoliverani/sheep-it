@@ -1,6 +1,6 @@
 import { exec } from "herdr";
 import { config } from "./settings.js";
-import { slugOf, rowsOf, scopesOf, scopeFor, jump, repoFor, keyFinder, patternOf, ticketsOf, missing, projectsFrom, linkedTo, repoSlugOf, freshLook } from "./rows.js";
+import { slugOf, rowsOf, landingAt, scopesOf, scopeFor, jump, repoFor, keyFinder, patternOf, ticketsOf, missing, projectsFrom, linkedTo, repoSlugOf, freshLook } from "./rows.js";
 import { treeIn } from "./trees.js";
 import { source as jiraSource } from "./jira.js";
 import { source as linearSource } from "./linear.js";
@@ -9,7 +9,7 @@ import { ticketView } from "./comments.js";
 export const trackerOf = (ticket) => config.trackers[ticket.tracker] ?? null;
 export const projectOf = (data, ticket) => data?.projects?.find((p) => p.key === ticket.project) ?? null;
 export const keyIn = (data) => keyFinder(patternOf(data?.keys ?? []));
-export { slugOf, rowsOf, scopesOf, scopeFor, jump, repoFor };
+export { slugOf, rowsOf, landingAt, scopesOf, scopeFor, jump, repoFor };
 export const fresh = (data) => freshLook(data, config.trackers);
 
 export const SOURCES = {
