@@ -11,8 +11,8 @@ async function modules() {
   }
 }
 
-async function open({ exec }) {
-  const r = await exec(process.env.HERDR_BIN_PATH ?? "herdr", ["plugin", "pane", "open", "--plugin", "sheep-it.prs", "--entrypoint", "review"]);
+async function open({ exec }, extra = []) {
+  const r = await exec(process.env.HERDR_BIN_PATH ?? "herdr", ["plugin", "pane", "open", "--plugin", "sheep-it.prs", "--entrypoint", "review", ...extra]);
   if (r.code !== 0) console.error((r.stderr || r.stdout).trim());
   process.exit(r.code);
 }
@@ -20,6 +20,7 @@ async function open({ exec }) {
 const m = await modules();
 const [verb, ...args] = process.argv.slice(2);
 if (verb === "--open") await open(m);
+if (verb === "--open-here") await open(m, ["--env", "PRS_HERE=1"]);
 const setup = await m.look.boot();
 if (!verb) await m.view.view(setup);
 else if (!setup.missing && !setup.error) {

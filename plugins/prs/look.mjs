@@ -7,7 +7,7 @@ import * as state from "../lib/state.mjs";
 import { createSession } from "../lib/session.mjs";
 import { config, configure, listingOf } from "../../prs/mods/prs/settings.js";
 import { load, spaceAt, SOURCES } from "../../prs/mods/prs/data.js";
-import { alertsOf, unreadOf, stamped } from "../../prs/mods/prs/needs.js";
+import { alertsOf, unreadOf, stamped, archivedNow } from "../../prs/mods/prs/needs.js";
 import { problemsOf, loudest, waitOf } from "../../prs/mods/prs/problems.js";
 import { treeIn } from "../../prs/mods/prs/trees.js";
 
@@ -52,6 +52,13 @@ export function itemsOn(items, paths, sp, ps) {
     if (space && !on.has(space.id)) on.set(space.id, item);
   }
   return on;
+}
+
+export const NONE_HERE = "No listed pull request is on this workspace";
+
+export function hereOf(item, archived, v) {
+  if (!item) return { here: null, note: NONE_HERE };
+  return { here: null, jump: item.url, showArchived: v.showArchived || Boolean(archivedNow(item, archived)) };
 }
 
 async function report(session, items, paths) {

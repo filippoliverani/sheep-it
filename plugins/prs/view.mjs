@@ -13,7 +13,7 @@ import { config } from "../../prs/mods/prs/settings.js";
 import { detail, worktreeFor, reply, resolve, approve, merge, SOURCES } from "../../prs/mods/prs/data.js";
 import { apart, archivedNow, toggled, nextChanged, diffOf, tokenOf } from "../../prs/mods/prs/needs.js";
 import { problemsOf } from "../../prs/mods/prs/problems.js";
-import { checkoutOf } from "./look.mjs";
+import { checkoutOf, itemsOn, treesOf, hereOf } from "./look.mjs";
 import { listRows, header, detailText, threadRows, threadText, threadsHeader } from "./render.mjs";
 import { run, canApprove, canMerge, handoffOf } from "./act.mjs";
 
@@ -125,9 +125,19 @@ async function lookNow(own = null) {
   await Promise.race([once(look, "exit"), once(look, "error")]);
 }
 
+async function itemHere(items, space) {
+  const { sp, ps } = await createSession(exec).spacesAndPanes();
+  return itemsOn(items, await treesOf(items, config.projects), sp, ps).get(space) ?? null;
+}
+
 export async function relook(again = false) {
   if (again) await forget();
   await lookNow();
+  const v = await ui();
+  if (v.here) {
+    const { items, archived } = await current();
+    await state.write("view", { ...v, ...hereOf(await itemHere(items, v.here), archived, v) });
+  }
   return rowsText();
 }
 
@@ -365,13 +375,15 @@ export async function view({ file, missing, error }) {
   await state.write("opened", Date.now());
   await forget();
   const { data, archived } = await current();
-  const wanted = process.env.PRS_SELECT || newestUnread(data);
+  const here = !process.env.PRS_SELECT && process.env.PRS_HERE ? createSession(exec).place()?.space ?? null : null;
+  const found = here ? await itemHere(data?.items ?? [], here) : null;
+  const wanted = process.env.PRS_SELECT || found?.url || newestUnread(data);
   const item = (data?.items ?? []).find((i) => i.url === wanted);
   const note = wanted && data && !item ? "That pull request is not listed: it was closed, it asks nothing of you, or its repo is not in config.js" : null;
   const showArchived = Boolean(item && archivedNow(item, archived));
   const rows = listRows(data, archived, since, "", showArchived, listWidth());
   const cursor = item?.url ?? rows.find(([kind]) => kind === "item")?.[1] ?? null;
-  await state.write("view", { since, showArchived, cursor, note, looked: false });
+  await state.write("view", { since, showArchived, cursor, note, looked: false, here: found ? null : here });
   let chosen;
   try {
     const first = (data?.items ?? []).find((i) => i.url === cursor);

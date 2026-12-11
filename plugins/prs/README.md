@@ -35,7 +35,7 @@ ln -s /path/to/sheep-it/prs/mods/prs/config.js "$(herdr plugin config-dir sheep-
 
 Until `config.js` exists, the popup says how to make one and nothing runs: no look, no `gh` call, no toast.
 
-## Key
+## Keys
 
 Herdr binds plugin keys in its `config.toml`:
 
@@ -45,7 +45,15 @@ key = "prefix+shift+p"
 type = "plugin_action"
 command = "sheep-it.prs.open"
 description = "pull requests"
+
+[[keys.command]]
+key = "prefix+alt+p"
+type = "plugin_action"
+command = "sheep-it.prs.here"
+description = "pull requests: this workspace's"
 ```
+
+The `here` action opens the popup on the listed pull request whose worktree the focused workspace is in: the one whose `$pr` is on that workspace's sidebar row. With none, the popup opens as usual, and once it has looked the header says `No listed pull request is on this workspace`.
 
 ## Sidebar tokens
 
@@ -140,4 +148,5 @@ With launchd on macOS, save this as `~/Library/LaunchAgents/com.example.sheep-it
 - There is no count in a status row and no Dock badge. The counts are in the popup's header.
 - The plugin reports tokens only for pull requests in the repos of `config.js` that have a local checkout. It never reports them for a pull request from a fork, whose branch name says nothing about the local branch.
 - Each GitHub search stops at 30 results without saying so. One look costs about 40 of GitHub's 5000 GraphQL points an hour.
+- The `here` action finds only listed pull requests: not a merged one, not one that asks nothing of you and is not yours, not one from a fork, and not one in a repo with no `checkout` in `config.js`.
 - Code is coloured for Ruby, JavaScript and TypeScript, Python, YAML, JSON, shell, HCL and SQL, one line at a time, as in the mod.

@@ -2,7 +2,7 @@ import "../lib/register.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 
-const { look, backedOff, itemsOn } = await import("./look.mjs");
+const { look, backedOff, itemsOn, hereOf } = await import("./look.mjs");
 
 const URL_1 = "https://example.com/acme/shop/pull/1";
 const asking = { url: URL_1, repo: "acme/shop", project: "Acme", number: 1, title: "Add the badge", branch: "abc-1-badge", head: "c1", author: "alice", mine: false, draft: false, updatedAt: "2026-12-01T10:00:00Z", review: "REVIEW_REQUIRED", ci: "SUCCESS", myReviewAt: null, group: "needs", reasons: ["review-requested"] };
@@ -116,4 +116,13 @@ test("itemsOn gives a workspace the first listed pull request whose worktree it 
 
   assert.equal(on.get("w1"), asking);
   assert.equal(on.has("w2"), false);
+});
+
+test("hereOf jumps to the workspace's pull request, showing archived ones when it is archived, else says none is there", () => {
+  const view = { since: 0, showArchived: false, here: "w1" };
+
+  assert.deepEqual(hereOf(asking, {}, view), { here: null, jump: URL_1, showArchived: false });
+  assert.deepEqual(hereOf(asking, { [URL_1]: Date.parse("2026-12-02T10:00:00Z") }, view), { here: null, jump: URL_1, showArchived: true });
+  assert.deepEqual(hereOf(asking, {}, { ...view, showArchived: true }), { here: null, jump: URL_1, showArchived: true });
+  assert.deepEqual(hereOf(null, {}, view), { here: null, note: "No listed pull request is on this workspace" });
 });
