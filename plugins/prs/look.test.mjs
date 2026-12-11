@@ -2,7 +2,7 @@ import "../lib/register.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 
-const { look, backedOff } = await import("./look.mjs");
+const { look, backedOff, itemsOn } = await import("./look.mjs");
 
 const URL_1 = "https://example.com/acme/shop/pull/1";
 const asking = { url: URL_1, repo: "acme/shop", project: "Acme", number: 1, title: "Add the badge", branch: "abc-1-badge", head: "c1", author: "alice", mine: false, draft: false, updatedAt: "2026-12-01T10:00:00Z", review: "REVIEW_REQUIRED", ci: "SUCCESS", myReviewAt: null, group: "needs", reasons: ["review-requested"] };
@@ -100,4 +100,20 @@ test("a look that keeps failing to sign in waits longer, and one that cannot con
   assert.equal(backedOff(failing(["gh: HTTP 401: Bad credentials"], 1300000), every, now), false);
   assert.equal(backedOff(failing(["gh: error connecting to api.github.com"], 60000), every, now), false);
   assert.equal(backedOff({ errors: [], at: now }, every, now), false);
+});
+
+test("itemsOn gives a workspace the first listed pull request whose worktree it is in", () => {
+  const second = { ...asking, url: "https://example.com/acme/shop/pull/2", number: 2 };
+  const elsewhere = { ...asking, url: "https://example.com/acme/shop/pull/3", number: 3 };
+  const paths = new Map([[asking.url, "/path/to/app.abc-1-badge"], [second.url, "/path/to/app.abc-1-badge"]]);
+  const sp = [
+    { id: "w1", machine: null, folder: "/path/to/app.abc-1-badge", tabs: [{ id: "w1:t1" }] },
+    { id: "w2", machine: null, folder: "/path/to/app", tabs: [{ id: "w2:t1" }] },
+  ];
+  const ps = [{ tab: "w1:t1", cwd: "/path/to/app.abc-1-badge/src" }, { tab: "w2:t1", cwd: "/path/to/app" }];
+
+  const on = itemsOn([asking, second, elsewhere], paths, sp, ps);
+
+  assert.equal(on.get("w1"), asking);
+  assert.equal(on.has("w2"), false);
 });

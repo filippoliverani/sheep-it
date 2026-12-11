@@ -45,13 +45,18 @@ function real(path) {
   }
 }
 
-async function report(session, items, paths) {
-  const { sp, ps } = await session.spacesAndPanes();
+export function itemsOn(items, paths, sp, ps) {
   const on = new Map();
   for (const item of items) {
     const space = paths.has(item.url) ? spaceAt(paths.get(item.url), sp, ps) : null;
     if (space && !on.has(space.id)) on.set(space.id, item);
   }
+  return on;
+}
+
+async function report(session, items, paths) {
+  const { sp, ps } = await session.spacesAndPanes();
+  const on = itemsOn(items, paths, sp, ps);
   for (const s of sp) await session.tokens(s.id, SOURCE, tokensOf(on.get(s.id)));
 }
 
@@ -87,7 +92,7 @@ export function backedOff(data, every, now) {
   return wait > every && now - data.at < wait - 1000;
 }
 
-async function treesOf(items, projects) {
+export async function treesOf(items, projects) {
   const listings = new Map();
   const paths = new Map();
   for (const item of items) {
