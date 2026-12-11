@@ -60,23 +60,7 @@ export default class Work extends View {
         this.pick = null;
         cx.notify();
       });
-      this.input.on("submit", (_e, cx) => {
-        if (this.pick) {
-          const p = this.pick;
-          this.pick = null;
-          const row = this.current();
-          if (row?.kind === "ticket" && row.ticket.key === p.key) this.start(row.ticket, this.homes()[p.i]);
-          return cx.notify();
-        }
-        const c = this.confirm;
-        if (c) {
-          this.confirm = null;
-          const row = this.current();
-          if (row?.kind === "ticket" && row.ticket.key === c.key) this.transition(row.ticket, c.status, cx);
-          return cx.notify();
-        }
-        this.go(this.current(), cx);
-      });
+      this.input.on("submit", (_e, cx) => this.enter(cx));
       this.input.focus();
       cx.timer.after(600, () => this.input.focus());
     }
@@ -90,6 +74,24 @@ export default class Work extends View {
       // Every copy runs this timer: a look another copy stored within the period counts.
       cx.timer.every(config.refreshMs, (cx) => { if (window()?.visible) this.refresh(cx, { within: config.refreshMs * 0.9 }); });
     });
+  }
+
+  enter(cx) {
+    if (this.pick) {
+      const p = this.pick;
+      this.pick = null;
+      const row = this.current();
+      if (row?.kind === "ticket" && row.ticket.key === p.key) this.start(row.ticket, this.homes()[p.i]);
+      return cx.notify();
+    }
+    const c = this.confirm;
+    if (c) {
+      this.confirm = null;
+      const row = this.current();
+      if (row?.kind === "ticket" && row.ticket.key === c.key) this.transition(row.ticket, c.status, cx);
+      return cx.notify();
+    }
+    this.go(this.current(), cx);
   }
 
   data() {
