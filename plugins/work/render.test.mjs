@@ -2,7 +2,7 @@ import "../lib/register.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 
-const { listRows, chips } = await import("./render.mjs");
+const { listRows, chips, header } = await import("./render.mjs");
 const { DEMO, rowsOf, scopesOf } = await import("../../work/mods/work/data.js");
 
 const plain = (text) => text.replace(/\x1b\[[0-9;]*m/g, "");
@@ -20,4 +20,12 @@ test("a linked pull request row names its author", () => {
 
   assert.match(text("p:https://example.com/10"), /\balice\b/);
   assert.doesNotMatch(text("p:https://example.com/7"), /\bme\b/);
+});
+
+test("the header says the note above its keys", () => {
+  const lines = plain(header(DEMO, "", ["esc close"], 72, "Nothing in Work for this workspace")).split("\n");
+  const without = plain(header(DEMO, "", ["esc close"], 72)).split("\n");
+
+  assert.equal(lines[lines.indexOf("esc close") - 1], "Nothing in Work for this workspace");
+  assert.ok(!without.includes("Nothing in Work for this workspace"), without.join("\n"));
 });

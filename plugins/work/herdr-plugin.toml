@@ -22,6 +22,12 @@ contexts = ["workspace"]
 command = ["sh", "../lib/node.sh", "cli.mjs", "--open-panel"]
 
 [[actions]]
+id = "here"
+title = "Work: the ticket of this workspace"
+contexts = ["workspace"]
+command = ["sh", "../lib/node.sh", "cli.mjs", "--open-here"]
+
+[[actions]]
 id = "refresh"
 title = "Look at tickets and pull requests again"
 contexts = ["workspace"]

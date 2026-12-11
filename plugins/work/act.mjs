@@ -1,5 +1,13 @@
 import { config } from "../../work/mods/work/settings.js";
-import { keyIn, slugOf, treeOn, trackerOf, projectOf, repoFor } from "../../work/mods/work/data.js";
+import { keyIn, slugOf, treeOn, trackerOf, projectOf, repoFor, landingAt } from "../../work/mods/work/data.js";
+
+export const NOTHING_HERE = "Nothing in Work for this workspace";
+
+export function landOn(rows, at, final) {
+  const landed = landingAt(rows, at, final);
+  if (!landed) return {};
+  return landed.id ? { at: null, jump: landed.id, wanted: landed.id, note: null } : { at: null, note: NOTHING_HERE };
+}
 
 export const kidOf = (row) => row.kids.find((k) => k.space) ?? (row.space ? null : row.kids.find((k) => k.tree) ?? row.kids[0]) ?? null;
 

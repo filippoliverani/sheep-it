@@ -145,5 +145,11 @@ export function createSession(exec) {
     }
   }
 
-  return { spacesAndPanes, focus, ensure, startAgent, tokens, notify, context };
+  function place() {
+    const c = context();
+    if (!c?.workspace_id) return null;
+    return { path: real(c.worktree?.checkout_path ?? c.workspace_cwd) ?? null, space: c.workspace_id };
+  }
+
+  return { spacesAndPanes, focus, ensure, startAgent, tokens, notify, context, place };
 }

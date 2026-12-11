@@ -133,3 +133,35 @@ test("ensure creates a workspace on a folder that is not a worktree", async () =
   assert.equal(id, "w4");
   assert.ok(calls.includes("herdr workspace create --cwd /path/to/shop --label ABC-2 --focus"), calls.join("\n"));
 });
+
+async function withContext(value, run) {
+  const before = process.env.HERDR_PLUGIN_CONTEXT_JSON;
+  if (value === undefined) delete process.env.HERDR_PLUGIN_CONTEXT_JSON;
+  else process.env.HERDR_PLUGIN_CONTEXT_JSON = value;
+  try {
+    return await run();
+  } finally {
+    if (before === undefined) delete process.env.HERDR_PLUGIN_CONTEXT_JSON;
+    else process.env.HERDR_PLUGIN_CONTEXT_JSON = before;
+  }
+}
+
+test("place gives the focused workspace's checkout as a real path, and its id", async () => {
+  const root = await mkdtemp(join(tmpdir(), "sheep-it-session-"));
+  const real = join(await realpath(root), "real");
+  await mkdir(join(real, ".herdr/worktrees/app/abc-1-fix"), { recursive: true });
+  await symlink(real, join(root, "link"));
+  const context = (await fixture("context-popup-worktree")).replaceAll('"/path/to', `"${join(root, "link")}`);
+  const { exec } = fakeExec(() => ({}));
+
+  const place = await withContext(context, () => createSession(exec).place());
+
+  assert.deepEqual(place, { path: join(real, ".herdr/worktrees/app/abc-1-fix"), space: "w7" });
+});
+
+test("place gives nothing when Herdr gave no context", async () => {
+  const { exec } = fakeExec(() => ({}));
+
+  assert.equal(await withContext(undefined, () => createSession(exec).place()), null);
+  assert.equal(await withContext("not json", () => createSession(exec).place()), null);
+});

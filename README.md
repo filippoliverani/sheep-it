@@ -23,7 +23,7 @@ Four packages in Herdr's sharing format. Each has its mods under `mods/`, a `REC
 
 | Plugin | What it does |
 |---|---|
-| [`plugins/work`](plugins/work/README.md) | The `work` list in a popup: go to, start or move a ticket, and a `$ticket` token on each workspace in the sidebar. |
+| [`plugins/work`](plugins/work/README.md) | The `work` list in a popup: go to, start or move a ticket, a `$ticket` token on each workspace in the sidebar, and an action that opens it on the focused workspace's ticket. |
 | [`plugins/prs`](plugins/prs/README.md) | The `prs` list in a popup, with review threads, reply, resolve, approve, merge and archive; alerts as Herdr toasts, and `$pr`, `$pr_state`, `$ci` and `$review` tokens in the sidebar. |
 | [`plugins/worktrees`](plugins/worktrees/README.md) | A New worktree popup that makes or reuses a worktrunk worktree and opens its workspace. Herdr's own sidebar groups worktrees under their repo. |
 | [`plugins/limits`](plugins/limits/README.md) | Claude's plan limits in a popup, the same rows as the `limits` mod. |

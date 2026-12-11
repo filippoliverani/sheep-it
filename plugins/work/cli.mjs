@@ -11,8 +11,8 @@ async function modules() {
   }
 }
 
-async function open({ exec }, entrypoint) {
-  const r = await exec(process.env.HERDR_BIN_PATH ?? "herdr", ["plugin", "pane", "open", "--plugin", "sheep-it.work", "--entrypoint", entrypoint]);
+async function open({ exec }, entrypoint, extra = []) {
+  const r = await exec(process.env.HERDR_BIN_PATH ?? "herdr", ["plugin", "pane", "open", "--plugin", "sheep-it.work", "--entrypoint", entrypoint, ...extra]);
   if (r.code !== 0) console.error((r.stderr || r.stdout).trim());
   process.exit(r.code);
 }
@@ -21,6 +21,7 @@ const m = await modules();
 const [verb, ...args] = process.argv.slice(2);
 if (verb === "--open") await open(m, "pick");
 if (verb === "--open-panel") await open(m, "panel");
+if (verb === "--open-here") await open(m, "pick", ["--env", "WORK_HERE=1"]);
 if (verb === "--handoff") process.exit(await m.view.handOn());
 const setup = await m.look.boot();
 if (!verb || verb === "--panel") await m.view.view(setup, { panel: verb === "--panel" });

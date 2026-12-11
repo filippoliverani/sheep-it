@@ -51,7 +51,15 @@ key = "prefix+shift+t"
 type = "plugin_action"
 command = "sheep-it.work.panel"
 description = "work side panel"
+
+[[keys.command]]
+key = "prefix+alt+t"
+type = "plugin_action"
+command = "sheep-it.work.here"
+description = "work: this workspace's ticket"
 ```
+
+The `here` action opens the popup on the ticket of the focused workspace: a workspace named after the ticket's key, a worktree whose branch holds the key, or the worktree of a pull request that names it. With no ticket, it opens on that worktree's own row. When the kept scope hides the row, the popup shows all scopes. With nothing there, the header says `Nothing in Work for this workspace` until the popup closes.
 
 ## Sidebar token
 
@@ -102,3 +110,4 @@ To look on a timer as well, run `herdr plugin action invoke sheep-it.work.refres
 - The look reports `$ticket` only for workspaces on a linked worktree of a checkout in `config.js`, never for the main checkout.
 - A popup cannot open another popup, so `ctrl-g` closes this one, and the `handoff` action opens Pull requests a moment later.
 - The pull requests listed are your own open ones, and under a ticket the open ones by others that name it, as in the mod.
+- The `here` action looks for the workspace's row when the popup opens and once more after the look the popup starts, not after later looks. The side panel ignores it.

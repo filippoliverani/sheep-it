@@ -59,8 +59,8 @@ function flow(parts, width, sep = " · ") {
 
 const words = (text, width, colour = (t) => t) => flow(text.split(" "), width, " ").map(colour);
 
-export function header(data, chipsLine, keys, width = 72) {
-  const shown = flow(keys, width).map(dim);
+export function header(data, chipsLine, keys, width = 72, note = null) {
+  const shown = [...(note ? words(note, width, fg("yellow")) : []), ...flow(keys, width).map(dim)];
   if (!data) return [bold("Work"), dim("Loading…"), ...shown].join("\n");
   const lines = [[bold("Work"), data.reading ? dim("reading projects…") : "", data.at ? dim(`looked ${age(data.at)}`) : ""].filter(Boolean).join("  ")];
   if (chipsLine) lines.push(chipsLine);

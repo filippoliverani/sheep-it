@@ -14,7 +14,7 @@ import { config } from "../../work/mods/work/settings.js";
 import { rowsOf, scopesOf, scopeFor, jump, ticketDetail, trackerOf } from "../../work/mods/work/data.js";
 import { fresh, onDisk } from "./look.mjs";
 import { listRows, chips, header, detailText } from "./render.mjs";
-import { go, start, move, verbOf, movesOf, urlOf, siteOf } from "./act.mjs";
+import { go, start, move, verbOf, movesOf, urlOf, siteOf, landOn } from "./act.mjs";
 
 const quote = (text) => `'${String(text).replaceAll("'", "'\\''")}'`;
 const REGISTER = fileURLToPath(new URL("../lib/register.mjs", import.meta.url));
@@ -31,10 +31,11 @@ const listWidth = (v) => Math.floor((Number(process.env.FZF_COLUMNS) || process.
 async function current() {
   const [stored, filter, v] = await Promise.all([state.read("data"), state.read("filter"), ui()]);
   const data = onDisk(fresh(stored));
-  return { data, scope: data ? scopeFor(data, filter, null, v.sp, v.ps) : null, v };
+  return { data, scope: data ? scopeFor(data, filter, v.wanted ?? null, v.sp, v.ps) : null, v };
 }
 
 const rowOf = (data, v, id) => (data && id ? rowsOf(data, "", v.sp, v.ps).find((r) => r.id === id) ?? null : null);
+const landing = (data, v, final) => landOn(data ? rowsOf(data, "", v.sp, v.ps) : [], v.at, final);
 
 export async function rowsText() {
   const { data, scope, v } = await current();
@@ -54,7 +55,7 @@ function keysOf(row, data, v, several) {
 export async function headerText(id) {
   const { data, scope, v } = await current();
   const scopes = data ? scopesOf(rowsOf(data, "", v.sp, v.ps)) : [];
-  return header(data, chips(scopes, scope), keysOf(rowOf(data, v, id), data, v, scopes.length > 1), listWidth(v) + 2);
+  return header(data, chips(scopes, scope), keysOf(rowOf(data, v, id), data, v, scopes.length > 1), listWidth(v) + 2, v.note ?? null);
 }
 
 export async function loaded() {
@@ -97,6 +98,8 @@ export async function relook(again = false) {
   if (again) await forget();
   await lookNow(again);
   await state.write("view", { ...(await ui()), ...(await createSession(exec).spacesAndPanes()) });
+  const { data, v } = await current();
+  if (v.at) await state.write("view", { ...v, ...landing(data, v, true) });
   return rowsText();
 }
 
@@ -114,7 +117,7 @@ export async function rescope(by, id) {
   const keys = [null, ...scopesOf(rowsOf(data, "", v.sp, v.ps)).map((s) => s.key)];
   if (keys.length < 3) return;
   await state.write("filter", keys[(keys.indexOf(scope) + (Number(by) < 0 ? keys.length - 1 : 1)) % keys.length]);
-  await state.write("view", { ...v, jump: id || "first" });
+  await state.write("view", { ...v, wanted: null, jump: id || "first" });
 }
 
 // fzf may still show rows from before the last look: reload, and loaded() finds the row.
@@ -308,13 +311,19 @@ export async function view({ file, missing, error }, { panel = false } = {}) {
   await forget();
   const session = createSession(exec);
   const prs = await prsInstalled();
+  const here = !panel && process.env.WORK_HERE ? session.place() : null;
   for (;;) {
     const stored = fresh(await state.read("data"));
     const looked = Boolean(stored && Date.now() - stored.at < 30000);
-    await state.write("view", { panel, prs, ...(await session.spacesAndPanes()), looked, jump: null, then: null });
-    const { data, scope, v } = await current();
+    await state.write("view", { panel, prs, ...(await session.spacesAndPanes()), looked, jump: null, then: null, at: here, wanted: null, note: null });
+    let { data, scope, v } = await current();
+    const landed = landing(data, v, looked);
+    if (Object.keys(landed).length) {
+      await state.write("view", { ...v, ...landed });
+      ({ data, scope, v } = await current());
+    }
     const rows = listRows(data, "", scope, v.sp, v.ps, listWidth(v));
-    const first = rows.find(([kind]) => kind !== "project")?.[1] ?? null;
+    const first = landed.jump ?? rows.find(([kind]) => kind !== "project")?.[1] ?? null;
     await state.write("view", { ...v, jump: first });
     let chosen;
     try {
