@@ -11,7 +11,7 @@ A small dialog that shows how much of Claude's plan limits is used: each limit (
 - **Problem block**, under the header when the last look failed: a raised box (radius 7) with a `!` (yellow when it passes by itself: rate limit, no connection, not answering; red when it needs you: signed out, sign-in expired, a changed answer), what happened in plain words, what to do in dim, the raw detail in dim (truncated, full text as tooltip), and an accent `Try again`.
 - **Body**, a scrolling column, one block per limit with 14px between blocks:
   - the limit's name in 12.8px (truncated, full name as tooltip); `near limit` or `limit reached` in 11px in the level's colour; the percentage in 12.8px semibold, right-aligned in a 52px slot;
-  - a 6px bar, 6px below: a raised track with an input-coloured border, filled to the percentage (held at 100) in the accent colour, yellow (`ansi3`) when near, red (`ansi1`) when reached;
+  - a 10px bar, 6px below: a raised track with an input-coloured border, filled to the percentage (held at 100) in the accent colour, yellow (`ansi3`) when near, red (`ansi1`) when reached;
   - `resets Fri 04 Dec 17:10 · in 2 h 14 min` in 11px dim (local time; `resetting now` once passed; nothing when the endpoint gives no time);
   - under a per-model limit, `16% of weekly used, allowance 50%` in 11px dim.
 - **Credits line** under a 1px border: `Usage credits: on` or `Usage credits: off (out of credits)` in 11.5px muted. Absent when the endpoint says nothing about credits.

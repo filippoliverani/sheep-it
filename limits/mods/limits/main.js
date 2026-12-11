@@ -59,7 +59,7 @@ export default class Limits extends View {
         .when(Boolean(row.tag), (el) => el.child(div().flex_none().text_size(11).text_color(color).child(row.tag ?? "")))
         .child(div().w(52).flex_none().text_right().font_semibold().text_color(t.foreground).child(row.percent)))
       .child(Progress.new(row.id).value(row.fill).accessibility_label(row.label)
-        .child(ProgressTrack.new().w_full().h(6).rounded(3).bg(t.raised).border_1().border_color(t.input).overflow_hidden()
+        .child(ProgressTrack.new().w_full().h(10).rounded(5).bg(t.raised).border_1().border_color(t.input).overflow_hidden()
           .child(ProgressIndicator.new().h_full().w(`${row.fill}%`).bg(color))))
       .when(Boolean(row.resets), (el) => el.child(div().truncate().text_size(11).text_color(t.dim).child(row.resets)))
       .when(Boolean(row.share), (el) => el.child(div().truncate().text_size(11).text_color(t.dim).child(row.share ?? "")));
