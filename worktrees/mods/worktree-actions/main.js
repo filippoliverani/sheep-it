@@ -1,6 +1,6 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { run, props, closeOverlay, openOverlay, setShared, exec, theme, window } from "herdr";
+import { run, props, closeOverlay, openOverlay, setShared, shared, exec, theme, window } from "herdr";
 
 const quote = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
 
@@ -21,10 +21,20 @@ function folderItems(p) {
   ];
 }
 
+const DIALOG = { kind: "dialog", width: 0.6, height: 0.85 };
+
+function showItems(p) {
+  return [
+    ...(!p.machine && shared("work.data") ? [["Show in Work", "search", () => openOverlay({ mod: "work", ...DIALOG, props: { at: { path: p.path, space: p.space ?? null }, alone: true } })]] : []),
+    ...(p.pr && shared("prs.data") ? [["Read in Pull requests", "git-branch", () => openOverlay({ mod: "prs", ...DIALOG, props: { select: p.pr, alone: true } })]] : []),
+  ];
+}
+
 function items(p) {
   if (p.kind === "space") return [
     ...editorItems(p),
     ...folderItems(p),
+    ...showItems(p),
     // New goes through worktrunk (`worktree-new`); a repo on another machine,
     // and Open, keep Herdr's own worktree dialog, sized as the shipped menu opens it.
     ...(p.git ? [
@@ -46,6 +56,7 @@ function items(p) {
     ["Show changes", "git-compare", () =>
       setShared("worktree-support.request", { id: `${Date.now()}-${Math.random()}`, at: Date.now(), action: "changes", path: p.path, machine: p.machine })],
     ...editorItems(p),
+    ...showItems(p),
   ];
   if (p.pr) list.push(["Open pull request", "git-branch", (cx) => cx.open_url(p.pr)]);
   list.push(...folderItems(p));

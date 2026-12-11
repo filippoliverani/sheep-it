@@ -385,11 +385,14 @@ export default class Spaces extends View {
   }
 
   menu(w) {
+    const ps = panes();
+    const g = this.git[where(w, ps)] ?? null;
     // A popup is as tall as its items; height is only the most.
-    openOverlay({ mod: "worktree-actions", kind: "popup", width: 230, height: 260, props: {
-      kind: "space", path: place(w, panes()), machine: w.machine ?? null, space: w.id, editors: this.editors,
-      git: Boolean(this.git[where(w, panes())]),
-      linked: Boolean(this.git[where(w, panes())]?.linked),
+    openOverlay({ mod: "worktree-actions", kind: "popup", width: 230, height: 322, props: {
+      kind: "space", path: place(w, ps), machine: w.machine ?? null, space: w.id, editors: this.editors,
+      git: Boolean(g),
+      linked: Boolean(g?.linked),
+      pr: this.pr({ g })?.url ?? null,
     } });
   }
 
@@ -431,7 +434,7 @@ export default class Spaces extends View {
     const branch = r.wt ? r.wt.branch : r.g.branch;
     const [, dir] = JSON.parse(r.repo);
     const space = r.wt ? this.spaceAt(path) : r.w;
-    openOverlay({ mod: "worktree-actions", kind: "popup", width: 230, height: 330, props: {
+    openOverlay({ mod: "worktree-actions", kind: "popup", width: 230, height: 392, props: {
       path, branch,
       machine: r.parent.machine ?? null,
       repoSpace: r.parent.id,

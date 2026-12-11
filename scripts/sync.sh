@@ -39,5 +39,5 @@ drift() {
 }
 
 # The numbers are our own changed lines (as `diff` counts them): change them with our lines.
-drift tabs worktree-tabs 10
+drift tabs worktree-tabs 31
 drift workspace-chrome worktree-chrome 4

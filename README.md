@@ -28,7 +28,7 @@ Four packages in Herdr's sharing format. Each has its mods under `mods/`, a `REC
 | [`plugins/worktrees`](plugins/worktrees/README.md) | A New worktree popup that makes or reuses a worktrunk worktree and opens its workspace. Herdr's own sidebar groups worktrees under their repo. |
 | [`plugins/limits`](plugins/limits/README.md) | Claude's plan limits in a popup, the same rows as the `limits` mod. |
 
-Each package works alone. Together, `worktrees` shows ticket keys from `work`, a click on a pull request number opens it there, and `⌘G` on a pull request in `work` opens it in `prs`.
+Each package works alone. Together, `worktrees` shows ticket keys from `work`, a click on a pull request number opens it there, the sidebar's menu, `⌘⌥K` and `⌘⌥G` open the details of the ticket or the pull request of the space you are in, and `⌘G` on a pull request in `work` opens it in `prs`.
 
 ## Requirements
 

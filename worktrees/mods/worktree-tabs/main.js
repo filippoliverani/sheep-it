@@ -1,8 +1,9 @@
 // Modified copy of Herdr's `tabs` mod 0.1.18 (Apache-2.0, https://github.com/herdrdev/herdr-app).
-// Changed for sheep-it: the + button opens `worktree-new-menu`; icons read from this folder. See NOTICE.
+// Changed for sheep-it: the + button opens `worktree-new-menu`; icons read from this folder; the
+// `ticket` and `pr` commands open `work` and `prs` on the shown space's details. See NOTICE.
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, ScrollHandle } from "gpui-base";
-import { spaces, panes, run, openOverlay, theme, window, shared, layout, settings } from "herdr";
+import { spaces, panes, run, openOverlay, closeOverlay, theme, window, shared, layout, settings, nextCommand, notify, checking } from "herdr";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -30,12 +31,28 @@ function label(tab, lead) {
 }
 
 export default class Tabs extends View {
-  init() {
+  init(_props, cx) {
+    this.opened = null;
+    if (!checking()) cx.spawn(async () => { for (;;) this.here(await nextCommand()); });
     this.pressed = null;
     this.scroll = ScrollHandle.new();
     try { this.panels = JSON.parse(localStorage.getItem("panels") ?? "{}"); } catch { this.panels = {}; }
     if (!this.panels || typeof this.panels !== "object" || Array.isArray(this.panels)) this.panels = {};
     this.swipe = { acc: 0, steps: 0, at: 0, last: 0 };
+  }
+
+  // The tab bar listens, not the sidebar: a command reaches shown copies only, and the sidebar can be hidden.
+  here(command) {
+    if (command !== "ticket" && command !== "pr") return;
+    const w = spaces().find((s) => s.active);
+    if (!w) return;
+    const [mod, name] = command === "ticket" ? ["work", "Work"] : ["prs", "Pull requests"];
+    if (w.machine) return notify({ title: `${name} looks at this computer's worktrees only`, level: "info" });
+    if (!shared(`${mod}.data`)) return notify({ title: `${name} has nothing yet`, body: `Open ${name} once, then try again.`, level: "info" });
+    const tabs = new Set((w.tabs ?? []).map((c) => c.id));
+    const path = panes().find((p) => tabs.has(p.tab) && p.cwd)?.cwd || w.folder;
+    if (this.opened) closeOverlay(this.opened);
+    this.opened = openOverlay({ mod, kind: "dialog", width: 0.6, height: 0.85, props: { at: { path, space: w.id }, alone: true } });
   }
 
   // One tab per wheel notch. A touchpad or smooth-scrolling mouse sends many

@@ -13,10 +13,13 @@ License, Version 2.0:
   ahead/behind, last activity, pull request state and ticket key; rows open the
   `worktree-actions` menu; a repo's worktrees can be folded; with props
   `{ demo: true }` and during `herdr-app check` it draws built-in rows from
-  `demo.js` and runs no program.
+  `demo.js` and runs no program; the space menu gets that space's pull
+  request.
 - worktrees/mods/worktree-tabs/main.js is a modified copy of Herdr's `tabs`
-  mod (version 0.1.18). Changes: the + button opens `worktree-new-menu`, and
-  the window button icons are read from this mod's folder. Its four
+  mod (version 0.1.18). Changes: the + button opens `worktree-new-menu`, the
+  window button icons are read from this mod's folder, and the `ticket` and
+  `pr` commands (a key or the palette) open the `work` and `prs` mods on the
+  shown space's details. Its four
   `win-*.svg` icons are unmodified copies of that mod's icons.
 - worktrees/mods/worktree-new-menu/main.js extends Herdr's `new-menu` mod at
   run time: it subclasses a copy of the installed file, which is not part of

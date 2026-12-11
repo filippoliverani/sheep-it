@@ -1,0 +1,6 @@
+{
+  "global": {
+    "cmd-alt-k": "worktree-tabs.ticket",
+    "cmd-alt-g": "worktree-tabs.pr"
+  }
+}

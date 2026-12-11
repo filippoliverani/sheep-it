@@ -4,5 +4,9 @@
   "cloned_from": {
     "name": "tabs",
     "version": "0.1.18"
-  }
+  },
+  "palette": [
+    { "title": "Work: the ticket of this space", "command": "worktree-tabs.ticket", "words": "ticket issue details current here worktree" },
+    { "title": "Pull requests: the pull request of this space", "command": "worktree-tabs.pr", "words": "pr review details current here worktree" }
+  ]
 }
