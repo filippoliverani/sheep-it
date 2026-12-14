@@ -518,6 +518,7 @@ export default class Prs extends View {
     this.zone = "list";
     this.thread = 0;
     this.confirm = null;
+    this.copied = null;
     if (this.replying) this.closeReply();
   }
 
@@ -617,9 +618,15 @@ export default class Prs extends View {
     return v_flex().gap(8).children(segments(markdown).map((part, k) => {
       if (part.kind === "text") return TextView.markdown(`${id}-${k}`, part.text).selectable(true);
       const known = langNamed(part.info) ?? lang;
-      return this.mono(v_flex().id(`${id}-${k}`).flex_none().px(12).py(8).rounded(6).bg(t.background).border_1().border_color(t.border)
-        .overflow_x_scrollbar().text_size(11.5).text_color(t.foreground))
-        .children(part.lines.map((line) => h_flex().h(20).flex_none().items_center().children(this.code(line, known, t))));
+      const key = `${id}-${k}`;
+      return v_flex().flex_none().rounded(6).overflow_hidden().bg(t.background).border_1().border_color(t.border)
+        .child(h_flex().h(22).flex_none().px(12).items_center().justify_between().border_b(1).border_color(t.border).text_size(11)
+          .child(this.mono(div().text_color(t.dim)).child(part.info.split(/\s+/)[0]))
+          .child(div().id(`${key}-copy`).cursor_pointer().text_color(t.accent).tooltip("Copy this code").accessibility_label("Copy this code")
+            .on_click((_e, cx) => { cx.write_to_clipboard(part.lines.join("\n")); this.copied = key; cx.notify(); })
+            .child(this.copied === key ? "Copied" : "Copy")))
+        .child(this.mono(v_flex().id(key).flex_none().px(12).py(8).overflow_x_scrollbar().text_size(11.5).text_color(t.foreground))
+          .children(part.lines.map((line) => h_flex().h(20).flex_none().items_center().children(this.code(line, known, t)))));
     }));
   }
 
