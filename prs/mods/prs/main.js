@@ -492,6 +492,7 @@ export default class Prs extends View {
     else if (this.zone === "threads" && k === "x") { if (thread?.canResolve && !thread.resolved && !this.busy) this.confirm = { kind: "resolve", url: item.url, thread: thread.id }; }
     else if (k === "x") this.archive(item);
     else if (k === "o") { if (item) cx.open_url(item.url); }
+    else if (k === "u") { if (!item) return; cx.write_to_clipboard(item.url); this.note = `Copied ${item.url}`; }
     else if (k === "enter") this.go(item, cx);
     else if (k === "a") this.handoff(item, cx);
     else if (k === "d") { if (item) cx.open_url(diffOf(item).url); }
@@ -672,7 +673,9 @@ export default class Prs extends View {
     return pane
       .child(h_flex().flex_none().gap(8).items_start()
         .child(div().flex_1().min_w(0).text_size(15.5).font_semibold().text_color(t.foreground).child(this.plain(`sel-title-${i.url}`, i.title, t.foreground)))
-        .child(this.copyable(div().flex_none().px(4).mx(-4).rounded(5).text_size(15.5).text_color(t.dim).hover((s) => s.bg(t.hover)).child(`#${i.number}`), `copy-number-${i.url}`, `#${i.number}`)))
+        .child(h_flex().flex_none().gap(12).items_center()
+          .child(this.copyable(div().flex_none().text_size(11).text_color(t.accent).hover((s) => s.text_color(t.foreground)), `copy-link-${i.url}`, i.url).child("Copy link"))
+          .child(this.copyable(div().flex_none().px(4).mx(-4).rounded(5).text_size(15.5).text_color(t.dim).hover((s) => s.bg(t.hover)).child(`#${i.number}`), `copy-number-${i.url}`, `#${i.number}`))))
       .child(h_flex().flex_none().flex_wrap().gap(6).items_center().text_size(11.5).text_color(t.dim)
         .child(i.draft ? this.tag("Draft", t.dim) : this.tag("Open", t.ansi2))
         .child(div().text_color(t.muted).font_semibold().child(this.plain(`sel-author-${i.url}`, i.author, t.muted)))
@@ -754,7 +757,7 @@ export default class Prs extends View {
       handoff && ["a", `${handoff[1]} with ${config.agent[0]}`], this.canApprove(item) && [`${shift()}A`, "approve"], this.canMerge(item) && [`${shift()}M`, "merge"],
       listed && item && (archivedNow(item, this.marks()) ? ["x", "list again"] : ["x", "archive"]),
       listed && apart(this.data()?.items ?? [], this.marks()).open.some((i) => changedSince(i, this.since)) && ["n", "next changed"],
-      item && diffOf(item).since ? ["d", "diff since my review"] : ["d", "diff"], !(item && !checkoutOf(item)) && ["o", "browser"], listed && ["/", "filter"],
+      item && diffOf(item).since ? ["d", "diff since my review"] : ["d", "diff"], !(item && !checkoutOf(item)) && ["o", "browser"], item && ["u", "copy link"], listed && ["/", "filter"],
       listed && apart(this.data()?.items ?? [], this.marks()).archived.length > 0 && [`${shift()}X`, `${this.showArchived ? "hide" : "show"} archived`],
       problemsOf(this.data()?.errors ?? [], "r", SOURCES).some((p) => p.command) && ["y", "copy command"], ["r", "refresh"]];
     return keys.filter(Boolean);
