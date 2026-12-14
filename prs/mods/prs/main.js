@@ -7,6 +7,7 @@ import { ageOf, alertsOf, unreadOf, matching, tokenOf, urlFor, stamped, changedS
 import { afterRefresh, checksShown, carried, due, stampOf, commentsHeading, commentIds } from "./details.js";
 import { problemsOf, loudest, waitOf } from "./problems.js";
 import { langOf, langNamed, tokens, hunkRows, segments } from "./code.js";
+import { html } from "./plain.js";
 
 const REASONS = {
   "review-requested": ["review", "accent"],
@@ -587,6 +588,15 @@ export default class Prs extends View {
     return div().flex_none().px(8).rounded_full().border_1().border_color(color).text_size(10.5).text_color(color).child(label);
   }
 
+  plain(id, text, color) {
+    return TextView.html(id, `<span>${html(text)}</span>`).selectable(true).text_color(color);
+  }
+
+  copyable(el, id, text) {
+    return el.id(id).cursor_pointer().tooltip(`Copy ${text}`).accessibility_label(`Copy ${text}`)
+      .on_click((_e, cx) => { cx.write_to_clipboard(text); this.note = `Copied ${text}`; cx.notify(); });
+  }
+
   codeRow(row, lang, t) {
     const number = (n) => div().w(34).flex_none().text_right().text_color(t.dim).child(n === null ? "" : String(n));
     const sign = row.kind === "+" ? t.ansi2 : row.kind === "-" ? t.ansi1 : t.dim;
@@ -620,7 +630,7 @@ export default class Prs extends View {
     const lang = langOf(th.path);
     return v_flex().id(`thread-${n}`).flex_none().rounded(8).border_1().border_color(on ? t.accent : t.border).overflow_hidden()
       .child(this.mono(h_flex().h(30).flex_none().px(10).gap(8).items_center().bg(t.raised).text_size(11.5).text_color(t.muted))
-        .child(div().flex_1().min_w(0).truncate().child(`${th.path}${th.line ? `:${th.line}` : ""}`))
+        .child(div().flex_1().min_w(0).truncate().child(this.plain(`sel-path-${url}-${n}`, `${th.path}${th.line ? `:${th.line}` : ""}`, t.muted)))
         .when(!open, (el) => el.child(div().flex_none().text_color(t.dim).child(`${th.comments.length} ${th.comments.length === 1 ? "comment" : "comments"}`)))
         .when(th.resolved, (el) => el.child(this.tag("Resolved", t.ansi2)))
         .when(th.outdated && !th.resolved, (el) => el.child(this.tag("Outdated", t.dim))))
@@ -650,19 +660,19 @@ export default class Prs extends View {
     if (!row) return pane.child(div().text_color(t.dim).child(this.data() ? "Nothing needs you, nothing is waiting." : "Loading…"));
     const i = row.item;
     const d = this.detailOf(i.url) ?? {};
-    const name = (text) => this.mono(div().flex_none().px(6).rounded(5).bg(t.raised).text_size(11).text_color(t.accent)).child(text);
+    const name = (id, text) => this.copyable(this.mono(div().flex_none().px(6).rounded(5).bg(t.raised).text_size(11).text_color(t.accent)).hover((s) => s.text_color(t.foreground)).child(text), id, text);
     const ids = commentIds(d.comments);
     return pane
       .child(h_flex().flex_none().gap(8).items_start()
-        .child(div().flex_1().min_w(0).text_size(15.5).font_semibold().text_color(t.foreground).child(i.title))
-        .child(div().flex_none().text_size(15.5).text_color(t.dim).child(`#${i.number}`)))
+        .child(div().flex_1().min_w(0).text_size(15.5).font_semibold().text_color(t.foreground).child(this.plain(`sel-title-${i.url}`, i.title, t.foreground)))
+        .child(this.copyable(div().flex_none().px(4).mx(-4).rounded(5).text_size(15.5).text_color(t.dim).hover((s) => s.bg(t.hover)).child(`#${i.number}`), `copy-number-${i.url}`, `#${i.number}`)))
       .child(h_flex().flex_none().flex_wrap().gap(6).items_center().text_size(11.5).text_color(t.dim)
         .child(i.draft ? this.tag("Draft", t.dim) : this.tag("Open", t.ansi2))
-        .child(div().text_color(t.muted).font_semibold().child(i.author))
+        .child(div().text_color(t.muted).font_semibold().child(this.plain(`sel-author-${i.url}`, i.author, t.muted)))
         .child("wants to merge into")
-        .when(Boolean(d.base), (el) => el.child(name(d.base)).child("from"))
-        .child(name(i.branch))
-        .child(div().child(`· ${i.repo}`))
+        .when(Boolean(d.base), (el) => el.child(name(`copy-base-${i.url}`, d.base)).child("from"))
+        .child(name(`copy-head-${i.url}`, i.branch))
+        .child(h_flex().child("· ").child(this.plain(`sel-repo-${i.url}`, i.repo, t.dim)))
         .when(Boolean(d.facts), (el) => el.child(div().child(`· ${d.facts}`))))
       .child(h_flex().flex_none().flex_wrap().gap(10).items_center().text_size(11.5).text_color(t.muted)
         .children(i.reasons.map((reason) => {
@@ -679,7 +689,7 @@ export default class Prs extends View {
         .child(`${whatChanged(i, (r) => REASONS[r]?.[0] ?? r)} · ${age(i.changed.at)}`)))
       .when(Boolean(d.loading || d.error), (el) => el.child(div().flex_none().text_size(11.5).text_color(d.loading ? t.dim : t.ansi1).child(d.loading
         ? (d.facts ? "Updating…" : "Loading…")
-        : `${d.facts ? "Could not update, showing what was loaded before" : "Could not load this pull request"}: ${String(d.error).split("\n")[0]} · r tries again`)))
+        : this.plain(`sel-error-${i.url}`, `${d.facts ? "Could not update, showing what was loaded before" : "Could not load this pull request"}: ${String(d.error).split("\n")[0]} · r tries again`, t.ansi1))))
       .child(v_flex().id("prs-detail").flex_1().min_h(0).gap(10).overflow_y_scrollbar().track_scroll(this.threadScroll).text_size(12.5).text_color(t.foreground)
         .when(Boolean(d.facts), (el) => el.child(this.box(`md-${i.url}`, i.author, "opened this pull request", null, d.body?.trim() || "*No description.*", t)))
         .children((d.threads ?? []).map((th, n) => this.card(th, n, i.url, t)))
