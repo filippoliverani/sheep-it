@@ -4,6 +4,7 @@ import { spaces, panes, run, theme, props, shared, setShared, closeOverlay, open
 import { config, configure } from "./settings.js";
 import { problemsOf } from "./problems.js";
 import { when } from "./comments.js";
+import { html } from "./plain.js";
 import { SOURCES, load, fresh, rowsOf, landingAt, scopesOf, scopeFor, jump, repoFor, ticketDetail, slugOf, keyIn, worktreeFor, spaceAt, projectOf, trackerOf, DEMO, DEMO_DETAIL, DEMO_TRACKERS } from "./data.js";
 
 const CI = { SUCCESS: ["✓", "ansi2"], FAILURE: ["✗", "ansi1"], ERROR: ["✗", "ansi1"], PENDING: ["◌", "ansi3"], EXPECTED: ["◌", "ansi3"] };
@@ -403,6 +404,15 @@ export default class Work extends View {
       .child(label);
   }
 
+  plain(id, text, color) {
+    return TextView.html(id, `<span>${html(text)}</span>`).selectable(true).text_color(color);
+  }
+
+  copyable(el, id, text) {
+    return el.id(id).cursor_pointer().tooltip(`Copy ${text}`).accessibility_label(`Copy ${text}`)
+      .on_click((_e, cx) => { cx.write_to_clipboard(text); this.note = `Copied ${text}`; cx.notify(); });
+  }
+
   detail(row, t) {
     const pane = v_flex().flex_1().min_w(0).h_full().p(14).gap(10).when(!this.alone, (el) => el.border_l(1).border_color(t.border));
     if (!row && this.alone) return pane.child(div().text_color(t.dim).child(this.at ? "Looking for this space’s ticket…" : "This row left Work."));
@@ -425,10 +435,10 @@ export default class Work extends View {
     const armed = row.kind === "ticket" && this.pick?.key === row.ticket.key ? this.pick : null;
     return pane
       .child(h_flex().flex_none().gap(8).items_start()
-        .child(div().flex_1().min_w(0).text_size(15.5).font_semibold().text_color(t.foreground).child(title))
+        .child(div().flex_1().min_w(0).text_size(15.5).font_semibold().text_color(t.foreground).child(this.plain(`sel-title-${row.id}`, title, t.foreground)))
         .when(Boolean(mark), (el) => el.child(mark.mt(4)))
-        .when(Boolean(tag), (el) => el.child(div().flex_none().text_size(15.5).text_color(t.dim).child(tag))))
-      .child(div().text_size(11.5).text_color(t.dim).child([...facts, where].filter(Boolean).join("  ·  ")))
+        .when(Boolean(tag), (el) => el.child(this.copyable(div().flex_none().px(4).mx(-4).rounded(5).text_size(15.5).text_color(t.dim).hover((s) => s.bg(t.hover)).child(tag), `copy-tag-${row.id}`, tag))))
+      .child(div().text_size(11.5).text_color(t.dim).child(this.plain(`sel-facts-${row.id}`, [...facts, where].filter(Boolean).join("  ·  "), t.dim)))
       .child(h_flex().flex_none().flex_wrap().gap(6)
         .child(this.button("act-go", verb, t, (cx) => this.go(row, cx), true))
         .when(row.kind === "ticket" && homes.length <= 1 && !starts(verb) && !(own && verb === web), (el) => el.child(this.button("act-new", "New session", t, () => this.start(row.ticket))))
@@ -453,7 +463,7 @@ export default class Work extends View {
         .children(row.kids.map((k) => this.row(k, t, false)))))
       .child(v_flex().id("work-body").flex_1().min_h(0).gap(10).overflow_y_scrollbar().text_size(12.5).text_color(t.foreground)
         .when(Boolean(d.loading), (el) => el.child(div().flex_none().text_color(t.dim).child("Loading…")))
-        .when(Boolean(d.error), (el) => el.child(div().flex_none().text_color(t.ansi1).child(`Could not load this ticket: ${String(d.error).split("\n")[0]} · ${cmd()}R tries again`)))
+        .when(Boolean(d.error), (el) => el.child(div().flex_none().text_color(t.ansi1).child(this.plain(`sel-error-${row.id}`, `Could not load this ticket: ${String(d.error).split("\n")[0]} · ${cmd()}R tries again`, t.ansi1))))
         .when(Boolean(d.md) && Boolean(d.description), (el) => el.child(div().flex_none().child(TextView.markdown(`md-${row.id}`, d.description).selectable(true))))
         .when(Boolean(d.md) && !d.description, (el) => el.child(div().flex_none().text_color(t.dim).child("No description.")))
         .when(Boolean(d.heading), (el) => el.child(div().flex_none().pt(10).border_t(1).border_color(t.border).text_size(11.5).text_color(t.dim).child(d.heading)))
