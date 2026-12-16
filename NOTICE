@@ -40,3 +40,11 @@ and Linear marks from Simple Icons (https://github.com/simple-icons/simple-icons
 released under CC0 1.0; only their title was removed and `currentColor` set
 as their fill. Jira is a trademark of Atlassian and Linear a trademark of
 Linear. This project is not affiliated with or endorsed by either.
+
+The icons spinner.svg and search.svg in prs/mods/prs, work/mods/work and
+(spinner.svg only) limits/mods/limits, branch.svg in work/mods/work, and
+square-pen.svg, circle-check.svg and git-compare.svg in prs/mods/prs are
+unmodified copies of icons shipped in Herdr's `workspace-chrome` mod (version
+0.1.21), copied so a Herdr update cannot remove them. square-pen.svg and
+circle-check.svg are marked as Lucide icons (https://lucide.dev), ISC License,
+Copyright (c) Lucide Contributors.

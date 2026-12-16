@@ -15,11 +15,11 @@ import { afterRefresh, checksShown, carried, due, stampOf, commentsHeading, comm
 import { problemsOf, loudest, waitOf } from "./problems.js";
 import { langOf, langNamed, tokens, hunkRows, segments } from "./code.js";
 import { html } from "./plain.js";
-import { mac, shift, shifted } from "./keys.js";
+import { mac, shift, shifted, confirmLine } from "./keys.js";
 
 const REASONS = {
-  "review-requested": ["review", "accent"],
-  "re-review": ["re-review", "accent"],
+  "review-requested": ["review", "foreground"],
+  "re-review": ["re-review", "foreground"],
   "changes-requested": ["changes", "ansi1"],
   "unanswered-comments": ["comments", "dim"],
   "ci-failed": ["CI failed", "ansi1"],
@@ -34,6 +34,8 @@ const ORDER = Object.keys(REASONS);
 const GROUPS = [["needs", "Needs me"], ["waiting", "Waiting on others"]];
 const CI = { SUCCESS: ["✓", "ansi2"], FAILURE: ["✗", "ansi1"], PENDING: ["◌", "ansi3"] };
 const REVIEW = { APPROVED: ["✓", "ansi2"], CHANGES_REQUESTED: ["✗", "ansi1"] };
+// Herdr's dialog title size: the header and the detail title share it, as in work.
+const TITLE = 15;
 
 function age(ms) {
   const s = (Date.now() - ms) / 1000;
@@ -473,7 +475,7 @@ export default class Prs extends View {
     if (!repo) return (this.note = `No local checkout of ${item.repo} in config.js`);
     const { letter, again, starts } = STARTS[name];
     const run = RUNS[name];
-    const ask = (kind, say) => { this.confirm = { kind, url: item.url, item, ok: { ...ok, [kind]: true }, redo, say: `${say}  ·  ${shift()}${letter} again ${again[kind] ?? starts}  ·  esc cancel` }; };
+    const ask = (kind, say) => { this.confirm = { kind, url: item.url, item, ok: { ...ok, [kind]: true }, redo, say: confirmLine(say, `${shift()}${letter} again ${again[kind] ?? starts}`) }; };
     const entry = run.entry(this, item.url);
     const { readOnly, command } = run.kind.settings();
     const cli = cliOf(command);
@@ -825,6 +827,7 @@ export default class Prs extends View {
       cx.stop_propagation();
       return cx.notify();
     }
+    if (this.toggleKeys(e, cx)) return;
     if (this.alone && ((this.zone !== "threads" && k === "x") || shifted(e, "x") || k === "n" || k === "/")) return;
     if (k === "l" || k === "right") { if (this.threadsOf(item?.url).length) { this.zone = "threads"; this.threadScroll.scroll_to_item(this.thread + 1); } }
     else if (k === "h" || k === "left") this.zone = "list";
@@ -892,7 +895,7 @@ export default class Prs extends View {
       return h_flex().id(r.id).h(26).flex_none().px(10).pt(6).gap(6).items_center().text_size(11).font_semibold().text_color(t.dim)
         .child(div().text_color(t.muted).child(r.title)).child(div().text_color(t.dim).child(String(r.count)))
         .when(r.changed > 0, (el) => el.child(div().text_color(t.accent).tooltip("Changed since you last opened this list").child(`${r.changed} changed`)))
-        .when(Boolean(r.fold), (el) => el.child(div().id("prs-fold").cursor_pointer().text_color(t.accent).tooltip("Archived pull requests stay here until something changes on them")
+        .when(Boolean(r.fold), (el) => el.child(this.quiet(div().id("prs-fold"), t).tooltip("Archived pull requests stay here until something changes on them")
           .on_click((_e, cx) => { this.fold(); cx.notify(); }).child(r.fold ?? "")));
     }
     if (r.kind === "project") {
@@ -914,7 +917,7 @@ export default class Prs extends View {
       .when(marked, (el) => el.tooltip(whatChanged(i, (r) => REASONS[r]?.[0] ?? r)))
       .when(Boolean(r.archived), (el) => el.tooltip("Archived: hidden until something changes"))
       .child(div().w(6).flex_none().when(marked, (el) => el.child(div().size(6).rounded_full().bg(t.accent))))
-      .child(div().flex_none().min_w(32).whitespace_nowrap().text_color(i.draft || r.archived ? t.dim : t.ansi2).child(`#${i.number}`))
+      .child(div().flex_none().min_w(32).whitespace_nowrap().text_color(i.draft || r.archived ? t.dim : t.muted).child(`#${i.number}`))
       .child(div().flex_1().min_w(0).truncate().text_color(r.archived ? t.dim : marked ? t.foreground : t.muted).child(`${i.repo.split("/").pop()} · ${i.title}`))
       .when(!i.mine, (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(`by ${i.author}`)))
       .when(Boolean(agent), (el) => el.child(h_flex().id(`agent-${r.id}`).flex_none().gap(3).items_center().text_size(11).text_color(t[agent.color]).tooltip(agent.tip)
@@ -928,20 +931,19 @@ export default class Prs extends View {
   glyph(s, size, t) {
     if (s.glyph === "alert") return div().flex_none().text_color(t[s.color]).child("!");
     const icon = { spinner: "spinner", pen: "square-pen", check: "circle-check", compare: "git-compare" }[s.glyph];
-    return svg(`mods/workspace-chrome/${icon}.svg`).size(size).flex_none().text_color(s.glyph === "spinner" ? t.working : t[s.color])
+    return svg(`mods/prs/${icon}.svg`).size(size).flex_none().text_color(s.glyph === "spinner" ? t.working : t[s.color])
       .when(s.glyph === "spinner", (el) => el.spin(900));
   }
 
-  // The right pane's line about a run, with what to do next: `act` is the method its action calls (⇧R's or ⇧F's).
-  agentLine(item, s, t, act = "agent") {
+  // The right pane's line about a run, with what to do next: `act` is the method its action calls (⇧R's or ⇧F's),
+  // drawn as the pane's one solid button when `primary`.
+  agentLine(item, s, t, act = "agent", primary = true) {
     const [what, ...rest] = s.line.split(" · ");
     return h_flex().flex_none().gap(6).items_center().px(10).py(7).rounded(7).bg(t.raised).text_size(11.5).text_color(t.dim)
       .child(this.glyph(s, 12, t))
       .child(div().flex_none().text_color(s.glyph === "alert" ? t.ansi1 : t.foreground).child(what))
       .child(div().flex_1().min_w(0).truncate().child(rest.length ? `· ${rest.join(" · ")}` : ""))
-      .when(Boolean(s.action), (el) => el.child(div().id(`${act}-action-${item.url}`).flex_none().cursor_pointer().text_color(t.accent)
-        .on_click((_e, cx) => { this[act](item, cx); cx.notify(); })
-        .child(s.action ?? "")));
+      .when(Boolean(s.action), (el) => el.child(this.button(`${act}-action-${item.url}`, s.action ?? "", t, (cx) => this[act](item, cx), primary)));
   }
 
   mono(el) {
@@ -1000,7 +1002,7 @@ export default class Prs extends View {
       return v_flex().flex_none().rounded(6).overflow_hidden().bg(t.background).border_1().border_color(t.border)
         .child(h_flex().h(22).flex_none().px(12).items_center().justify_between().border_b(1).border_color(t.border).text_size(11)
           .child(this.mono(div().text_color(t.dim)).child(part.info.split(/\s+/)[0]))
-          .child(div().id(`${key}-copy`).cursor_pointer().text_color(t.accent).tooltip("Copy this code").accessibility_label("Copy this code")
+          .child(this.quiet(div().id(`${key}-copy`), t).tooltip("Copy this code").accessibility_label("Copy this code")
             .on_click((_e, cx) => { cx.write_to_clipboard(part.lines.join("\n")); this.copied = key; cx.notify(); })
             .child(this.copied === key ? "Copied" : "Copy")))
         .child(this.mono(v_flex().id(key).flex_none().px(12).py(8).overflow_x_scrollbar().text_size(11.5).text_color(t.foreground))
@@ -1052,21 +1054,53 @@ export default class Prs extends View {
   dialogHead(t, title, item, by, steps = null) {
     return h_flex().flex_none().px(14).py(10).gap(12).items_center().border_b(1).border_color(t.border)
       .child(image("mods/prs/sheep.png").size(28).flex_none())
-      .child(div().flex_none().text_size(14).font_semibold().text_color(t.foreground).child(title))
-      .child(h_flex().flex_1().min_w(0).gap(8).items_center().text_size(14)
-        .child(div().flex_none().text_color(t.ansi2).child(`#${item.number}`))
+      .child(div().flex_none().text_size(TITLE).font_semibold().text_color(t.foreground).child(title))
+      .child(h_flex().flex_1().min_w(0).gap(8).items_center().text_size(TITLE)
+        .child(div().flex_none().text_color(t.muted).child(`#${item.number}`))
         .child(div().min_w(0).truncate().text_color(t.muted).child(item.title ? `${item.repo.split("/").pop()} · ${item.title}` : item.repo)))
       .when(Boolean(steps), (el) => el.child(steps))
       .child(div().flex_none().text_size(11).text_color(t.dim).child(by));
   }
 
-  // A dialog's footer: what it says (`{ text, warn }`, warn drawn as a question), else its keys and esc.
-  keyFooter(t, said, keys) {
-    return h_flex().h(28).flex_none().px(14).items_center().border_t(1).border_color(t.border).text_size(11)
+  // A dialog's footer: what it says (`{ text, warn }`, warn drawn as a question), else its keys, most needed first, with
+  // `?` and esc pinned right. A key that does not fit wraps onto the hidden second line, so it drops whole; `?` shows all.
+  keyFooter(t, said, keys, esc = this.alone ? "close" : "back") {
+    const all = !said && this.allKeys;
+    const hint = ([k, label]) => h_flex().h(28).flex_none().gap(5).items_center().child(div().text_color(t.muted).child(k)).child(label);
+    return h_flex().flex_none().px(14).border_t(1).border_color(t.border).text_size(11)
+      .when(!all, (el) => el.h(28).items_center())
       .text_color(this.busy ? t.working : this.confirm || said?.warn ? t.ansi3 : t.dim)
-      .child(said ? said.text : h_flex().flex_1().min_w(0).gap(14).items_center()
-        .child(h_flex().flex_1().min_w(0).gap(14).overflow_hidden().children(keys.map(([k, label]) => h_flex().flex_none().gap(5).child(div().text_color(t.muted).child(k)).child(label))))
-        .child(h_flex().flex_none().gap(5).child(div().text_color(t.muted).child("esc")).child(this.alone ? "close" : "back")));
+      .child(said ? said.text : h_flex().flex_1().min_w(0).gap(14).items_start()
+        .child(h_flex().flex_1().min_w(0).flex_wrap().content_start().gap_x(14).when(!all, (el) => el.h(28).overflow_hidden()).children(keys.map(hint)))
+        .child(h_flex().flex_none().gap(14).child(hint(["?", all ? "fewer keys" : "all keys"])).child(hint(["esc", esc]))));
+  }
+
+  // `?` lays every key hint out in the footer, and folds them back.
+  toggleKeys(e, cx) {
+    if (e.key_char !== "?") return false;
+    this.allKeys = !this.allKeys;
+    cx.stop_propagation();
+    cx.notify();
+    return true;
+  }
+
+  // A dialog's title, at Herdr's dialog title size.
+  heading(text, t) {
+    return div().flex_none().text_size(TITLE).font_semibold().text_color(t.foreground).child(text);
+  }
+
+  // The primary action of a pane in solid, or a secondary one in the raised fill, as work draws its buttons.
+  button(id, label, t, action, primary = false) {
+    return div().id(id).h(26).px(10).flex().flex_none().items_center().rounded(6).text_size(12).cursor_pointer()
+      .bg(primary ? t.solid : t.raised).text_color(primary ? t.solid_foreground : t.foreground)
+      .hover((s) => s.opacity(0.8))
+      .on_click((_e, cx) => { action(cx); cx.notify(); })
+      .child(label);
+  }
+
+  // A secondary action drawn as text: muted, foreground under the pointer.
+  quiet(el, t) {
+    return el.cursor_pointer().text_color(t.muted).hover((s) => s.text_color(t.foreground));
   }
 
   // A dialog box header's Save and Cancel while its text is edited, each with its key in the dim colour beside it.
@@ -1083,7 +1117,7 @@ export default class Prs extends View {
   runPane(t, glyph, title, says) {
     return v_flex().flex_1().min_h(0).p(14).gap(8).text_size(12.5)
       .child(h_flex().flex_none().gap(8).items_center().child(glyph)
-        .child(div().flex_none().text_size(15.5).font_semibold().text_color(t.foreground).child(String(title ?? "").split("\n")[0].replace(/`/g, ""))))
+        .child(this.heading(String(title ?? "").split("\n")[0].replace(/`/g, ""), t)))
       .child(div().flex_none().text_color(t.dim).child(says));
   }
 
@@ -1104,10 +1138,10 @@ export default class Prs extends View {
     const addressed = addressStatusOf(this.addressEntryOf(i.url), this.answersOf(i.url), Date.now());
     return pane
       .child(h_flex().flex_none().gap(8).items_start()
-        .child(div().flex_1().min_w(0).text_size(15.5).font_semibold().text_color(t.foreground).child(this.plain(`sel-title-${i.url}`, i.title, t.foreground)))
+        .child(div().flex_1().min_w(0).text_size(TITLE).font_semibold().text_color(t.foreground).child(this.plain(`sel-title-${i.url}`, i.title, t.foreground)))
         .child(h_flex().flex_none().gap(12).items_center()
-          .child(this.copyable(div().flex_none().text_size(11).text_color(t.accent).hover((s) => s.text_color(t.foreground)), `copy-link-${i.url}`, i.url).child("Copy link"))
-          .child(this.copyable(div().flex_none().px(4).mx(-4).rounded(5).text_size(15.5).text_color(t.dim).hover((s) => s.bg(t.hover)).child(`#${i.number}`), `copy-number-${i.url}`, `#${i.number}`))))
+          .child(this.copyable(this.quiet(div().flex_none().text_size(11), t), `copy-link-${i.url}`, i.url).child("Copy link"))
+          .child(this.copyable(div().flex_none().px(4).mx(-4).rounded(5).text_size(TITLE).text_color(t.dim).hover((s) => s.bg(t.hover)).child(`#${i.number}`), `copy-number-${i.url}`, `#${i.number}`))))
       .child(h_flex().flex_none().flex_wrap().gap(6).items_center().text_size(11.5).text_color(t.dim)
         .child(i.draft ? this.tag("Draft", t.dim) : this.tag("Open", t.ansi2))
         .child(div().text_color(t.muted).font_semibold().child(this.plain(`sel-author-${i.url}`, i.author, t.muted)))
@@ -1126,7 +1160,7 @@ export default class Prs extends View {
         .when(checksShown(d.checks).length > 0, (el) => el.child(div().text_color(t.dim).child("Checks")))
         .children(checksShown(d.checks).map((c) => h_flex().gap(4).child(div().text_color(t[CI[c.state][1]]).child(CI[c.state][0])).child(c.label))))
       .when(Boolean(agent), (el) => el.child(this.agentLine(i, agent, t)))
-      .when(Boolean(addressed), (el) => el.child(this.agentLine(i, addressed, t, "address")))
+      .when(Boolean(addressed), (el) => el.child(this.agentLine(i, addressed, t, "address", !agent?.action)))
       .when(Boolean(row.archived), (el) => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child("Archived: hidden until something changes · x lists it again")))
       .when(!row.archived && changedSince(i, this.since), (el) => el.child(h_flex().flex_none().gap(6).items_center().text_size(11.5).text_color(t.dim)
         .child(div().size(6).flex_none().rounded_full().bg(t.accent))
@@ -1144,7 +1178,7 @@ export default class Prs extends View {
   status(t) {
     const d = this.data();
     return h_flex().flex_none().gap(8).items_center().text_size(11).text_color(t.dim)
-      .when(this.loading, (el) => el.child(svg("mods/workspace-chrome/spinner.svg").size(11).flex_none().text_color(t.working).spin(900)))
+      .when(this.loading, (el) => el.child(svg("mods/prs/spinner.svg").size(11).flex_none().text_color(t.working).spin(900)))
       .when(Boolean(d?.at), (el) => el.child(`Updated ${age(d.at)}`));
   }
 
@@ -1178,16 +1212,16 @@ export default class Prs extends View {
     if (this.sel && this.sel === this.wanted && this.data() && item?.url !== this.sel) return "That pull request is not listed: it was closed, it asks nothing of you, or its repo is not in config.js  ·  j k move  ·  esc close";
     if (this.confirm && this.confirm.url !== item?.url) this.confirm = null;
     const c = this.confirm;
-    if (c?.kind === "approve") return `Approve #${item.number} ${item.title}? ⏎ confirm · esc cancel`;
-    if (c?.kind === "merge") return `Merge #${item.number} into ${this.detailOf(item.url)?.base ?? "its base branch"} with ${methodOf(item)}? ⏎ confirm · esc cancel`;
-    if (c?.kind === "resolve") return "Resolve this thread? x again to confirm · esc cancel";
+    if (c?.kind === "approve") return confirmLine(`Approve #${item.number} ${item.title}?`, "⏎ confirm");
+    if (c?.kind === "merge") return confirmLine(`Merge #${item.number} into ${this.detailOf(item.url)?.base ?? "its base branch"} with ${methodOf(item)}?`, "⏎ confirm");
+    if (c?.kind === "resolve") return confirmLine("Resolve this thread?", "⏎ confirm", "x again");
     if (c?.say) return c.say;
     const send = `${window()?.platform === "macos" ? "⌘" : "Ctrl+"}⏎`;
     if (this.discarding) return `Discard this reply?  ·  esc again discards  ·  ${send} sends`;
     if (this.replying) return `${send} send  ·  esc discard  ·  kept if you move on`;
     if (this.filtering) return "type to filter  ·  ↑↓ move  ·  ⏎ keep  ·  esc clear";
     const thread = item && this.threadsOf(item.url)[this.thread];
-    if (this.zone === "threads") return [["j k", "thread"], thread?.canReply && ["c", "reply"], thread?.canResolve && !thread.resolved && ["x", "resolve"], ["h", this.alone ? "back" : "list"]].filter(Boolean);
+    if (this.zone === "threads") return [thread?.canReply && ["c", "reply"], thread?.canResolve && !thread.resolved && ["x", "resolve"], ["h", this.alone ? "back" : "list"], ["j k", "thread"]].filter(Boolean);
     const handoff = item && checkoutOf(item) && handoffOf(item);
     const listed = !this.alone;
     const agent = item && this.entryOf(item.url);
@@ -1196,14 +1230,16 @@ export default class Prs extends View {
     const addressed = item && this.addressEntryOf(item.url);
     const address = !(item && canAddress(item, addressed) && (this.demo || checkoutOf(item))) ? null
       : addressOpens(addressed) ? "open address review" : addressed?.status === "failed" ? "retry address review" : "address review";
-    const keys = [item && (checkoutOf(item) ? ["⏎", "worktree"] : ["⏎", "browser"]), listed && ["j k", "move"], this.threadsOf(item?.url).length && ["l", "threads"],
-      handoff && ["a", `${handoff[1]} with ${config.agent[0]}`], item && review && [`${shift()}R`, review], address && [`${shift()}F`, address],
+    // Most needed first: the footer drops hints from the end when they do not fit.
+    const keys = [item && (checkoutOf(item) ? ["⏎", "open worktree"] : ["⏎", "open in browser"]),
       this.canApprove(item) && [`${shift()}A`, "approve"], this.canMerge(item) && [`${shift()}M`, "merge"],
+      item && review && [`${shift()}R`, review], address && [`${shift()}F`, address],
+      this.threadsOf(item?.url).length && ["l", "threads"], handoff && ["a", `${handoff[1]} with ${config.agent[0]}`],
       listed && item && (archivedNow(item, this.marks()) ? ["x", "list again"] : ["x", "archive"]),
       listed && apart(this.data()?.items ?? [], this.marks()).open.some((i) => changedSince(i, this.since)) && ["n", "next changed"],
       item && diffOf(item).since ? ["d", "diff since my review"] : ["d", "diff"], !(item && !checkoutOf(item)) && ["o", "browser"], item && ["u", "copy link"], listed && ["/", "filter"],
       listed && apart(this.data()?.items ?? [], this.marks()).archived.length > 0 && [`${shift()}X`, `${this.showArchived ? "hide" : "show"} archived`],
-      problemsOf(this.data()?.errors ?? [], "r", SOURCES).some((p) => p.command) && ["y", "copy command"], ["r", "refresh"]];
+      problemsOf(this.data()?.errors ?? [], "r", SOURCES).some((p) => p.command) && ["y", "copy command"], ["r", "refresh"], listed && ["j k", "move"]];
     return keys.filter(Boolean);
   }
 
@@ -1223,7 +1259,7 @@ export default class Prs extends View {
       .text_size(11).text_color(n > 0 ? t.foreground : t.dim).cursor_pointer().hover((s) => s.bg(t.hover))
       .on_click(() => openOverlay(DIALOG))
       .when(!this.missing, (el) => el.tooltip(says).accessibility_label(says))
-      .when(this.loading, (el) => el.child(svg("mods/workspace-chrome/spinner.svg").size(11).flex_none().text_color(t.working).spin(900)))
+      .when(this.loading, (el) => el.child(svg("mods/prs/spinner.svg").size(11).flex_none().text_color(t.working).spin(900)))
       .when(!this.missing && changed > 0, (el) => el.child(div().size(6).flex_none().rounded_full().bg(t.accent)))
       .when(!this.missing && said.some((p) => !p.quiet), (el) => el.child(div().flex_none().text_color(t.ansi1).child("!")))
       .child(this.missing ? "Pull requests: no config.js" : `${n} need me · ${open.length - n} waiting`);
@@ -1234,7 +1270,7 @@ export default class Prs extends View {
     if (this.badge) return this.pill(t);
     if (this.review) {
       return v_flex().id("prs").track_focus(this.handle).size_full().min_h(0).bg(t.popover).text_size(12.8)
-        .on_key_down((e, cx) => this.review.key(e, cx))
+        .on_key_down((e, cx) => { if (this.review.editing || !this.toggleKeys(e, cx)) this.review.key(e, cx); })
         .child(this.missing ? this.unset(t) : this.review.render(t, cx));
     }
     if (!this.revealed && this.sel && archivedNow({ url: this.sel, changed: (this.data()?.items ?? []).find((i) => i.url === this.sel)?.changed }, this.marks())) this.showArchived = true;
@@ -1257,9 +1293,9 @@ export default class Prs extends View {
       .on_key_down((e, cx) => this.key(e, cx, move))
       .when(!this.alone, (el) => el.child(h_flex().flex_none().px(14).py(10).gap(12).items_center().border_b(1).border_color(t.border)
         .child(image("mods/prs/sheep.png").size(28).flex_none())
-        .child(div().flex_none().text_size(14).font_semibold().text_color(t.foreground).child("Pull requests"))
+        .child(div().flex_none().text_size(TITLE).font_semibold().text_color(t.foreground).child("Pull requests"))
         .child(h_flex().h(36).flex_1().min_w(0).px(10).gap(8).items_center().rounded(9).border_1().border_color(this.filtering ? t.accent : t.border).bg(t.background)
-          .child(svg("mods/workspace-chrome/search.svg").size(15).flex_none().text_color(t.dim))
+          .child(svg("mods/prs/search.svg").size(15).flex_none().text_color(t.dim))
           .child(Input.new(this.input).flex_1().h_full().text_size(12.8).text_color(t.foreground)))
         .child(this.status(t))))
       .child(this.missing ? this.unset(t) : h_flex().flex_1().min_h(0).items_start()
@@ -1269,10 +1305,6 @@ export default class Prs extends View {
             .when(!rows.length && Boolean(this.filter.trim()), (el) => el.child(div().p(14).text_color(t.dim).child(`Nothing matches “${this.filter.trim()}”.`)))
             .children(rows.map((r) => this.row(r, t, r === sel))))))
         .child(this.detail(sel, t)))
-      .child(h_flex().h(28).flex_none().px(14).items_center().border_t(1).border_color(t.border).text_size(11)
-        .text_color(this.busy ? t.working : this.confirm || this.discarding ? t.ansi3 : t.dim)
-        .child(typeof said === "string" ? said : h_flex().flex_1().min_w(0).gap(14).items_center()
-          .child(h_flex().flex_1().min_w(0).gap(14).overflow_hidden().children(said.map(([k, label]) => h_flex().flex_none().gap(5).child(div().text_color(t.muted).child(k)).child(label))))
-          .child(h_flex().flex_none().gap(5).child(div().text_color(t.muted).child("esc")).child("close"))));
+      .child(this.keyFooter(t, typeof said === "string" ? { text: said, warn: this.discarding } : null, typeof said === "string" ? [] : said, "close"));
   }
 }

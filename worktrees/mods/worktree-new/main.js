@@ -98,7 +98,7 @@ export default class WorktreeNew extends View {
     return v_flex().id("worktree-new").track_focus(this.handle).on_key_down((e, cx) => this.key(e, cx))
       .w_full().min_h(0).p(18).bg(t.popover).text_color(t.foreground)
       .child(h_flex().items_center().child(div().flex_1().text_size(15).font_semibold().child("New worktree"))
-        .child(div().text_size(11).text_color(t.dim).child("Esc")))
+        .child(div().id("wn-esc").px(6).py(2).rounded(5).text_size(11).text_color(t.dim).cursor_pointer().hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click(() => this.close()).child("Esc")))
       .child(div().pt(16).pb(7).text_size(11.5).text_color(t.dim).child("Branch"))
       .child(Input.new(this.input).h(36).px(10).rounded(9).border_1().border_color(this.inputFocused ? t.accent : t.input).bg(t.background).text_size(12.8).text_color(t.foreground))
       .child(this.error
@@ -106,6 +106,6 @@ export default class WorktreeNew extends View {
         : div().pt(6).text_size(11.5).truncate().text_color(t.dim).child(note))
       .child(h_flex().pt(20).gap(8).justify_end()
         .child(button("wn-cancel", "Cancel", false, () => this.close()))
-        .child(button("wn-create", this.busy ? "Working…" : "Create", true, (_e, cx) => this.submit(cx), idle)));
+        .child(button("wn-create", this.busy ? "Working…" : "Create or open", true, (_e, cx) => this.submit(cx), idle)));
   }
 }

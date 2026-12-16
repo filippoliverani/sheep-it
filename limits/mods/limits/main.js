@@ -82,7 +82,7 @@ export default class Limits extends View {
   }
 
   spinner(t) {
-    return svg("mods/workspace-chrome/spinner.svg").size(11).flex_none().text_color(t.working).spin(900);
+    return svg("mods/limits/spinner.svg").size(11).flex_none().text_color(t.working).spin(900);
   }
 
   row(row, t) {
@@ -150,8 +150,7 @@ export default class Limits extends View {
       .size_full().min_h(0).bg(t.popover).text_size(12.8).text_color(t.foreground)
       .child(h_flex().flex_none().px(18).pt(18).pb(14).gap(10).items_center()
         .child(div().flex_1().text_size(15).font_semibold().child(agents.length > 1 ? "Limits" : `${labelOf(agents[0])} limits`))
-        .child(this.loading ? this.spinner(t) : div().text_size(11).text_color(t.dim).child(source ? view.updated : ""))
-        .child(div().text_size(11).text_color(t.dim).child("Esc")))
+        .child(this.loading ? this.spinner(t) : div().text_size(11).text_color(t.dim).child(source ? view.updated : "")))
       .when(agents.length > 1, (el) => el.child(this.tabs(agents, t)))
       .when(Boolean(problem), (el) => el.child(this.problem(problem, t)))
       .child(source ? this.body(view, t) : this.none(this.tab, t))

@@ -18,6 +18,10 @@ const REVIEW = { APPROVED: ["approved", "ansi2"], CHANGES_REQUESTED: ["changes",
 const OVERLAY = { mod: "work", kind: "dialog", width: 0.92, height: 0.85 };
 const PRS = { mod: "prs", kind: "dialog", width: 0.92, height: 0.85 };
 const cmd = () => (window()?.platform === "macos" ? "⌘" : "Ctrl+");
+// Herdr's dialog title size: the header and the detail title share it, as in prs.
+const TITLE = 15;
+// A question the footer asks before acting: the question, the keys that answer it, then esc.
+const confirmLine = (question, ...answers) => [question, ...answers, "esc cancel"].join("  ·  ");
 
 const starts = (verb) => verb.startsWith(`Start with ${config.agent[0]}`);
 
@@ -386,8 +390,8 @@ export default class Work extends View {
     const review = p && REVIEW[p.review];
     const label = r.child || !p ? slugOf((r.tree ?? p).branch) : `${p.repo.split("/").pop()} · ${p.title}`;
     return base.h(26).when(Boolean(r.child) && !this.alone, (el) => el.pl(24))
-      .when(Boolean(p), (el) => el.child(div().flex_none().text_color(p.draft ? t.dim : t.ansi2).child(`#${p.number}`)))
-      .when(!p, (el) => el.child(svg("mods/workspace-chrome/branch.svg").size(12).flex_none().text_color(t.dim)))
+      .when(Boolean(p), (el) => el.child(div().flex_none().text_color(p.draft ? t.dim : t.muted).child(`#${p.number}`)))
+      .when(!p, (el) => el.child(svg("mods/work/branch.svg").size(12).flex_none().text_color(t.dim)))
       .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(label))
       .when(Boolean(p?.linked && p.author), (el) => el.child(div().flex_none().max_w(96).truncate().text_size(11).text_color(t.dim).child(p.author)))
       .when(Boolean(p?.draft), (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child("draft")))
@@ -435,9 +439,9 @@ export default class Work extends View {
     const armed = row.kind === "ticket" && this.pick?.key === row.ticket.key ? this.pick : null;
     return pane
       .child(h_flex().flex_none().gap(8).items_start()
-        .child(div().flex_1().min_w(0).text_size(15.5).font_semibold().text_color(t.foreground).child(this.plain(`sel-title-${row.id}`, title, t.foreground)))
+        .child(div().flex_1().min_w(0).text_size(TITLE).font_semibold().text_color(t.foreground).child(this.plain(`sel-title-${row.id}`, title, t.foreground)))
         .when(Boolean(mark), (el) => el.child(mark.mt(4)))
-        .when(Boolean(tag), (el) => el.child(this.copyable(div().flex_none().px(4).mx(-4).rounded(5).text_size(15.5).text_color(t.dim).hover((s) => s.bg(t.hover)).child(tag), `copy-tag-${row.id}`, tag))))
+        .when(Boolean(tag), (el) => el.child(this.copyable(div().flex_none().px(4).mx(-4).rounded(5).text_size(TITLE).text_color(t.dim).hover((s) => s.bg(t.hover)).child(tag), `copy-tag-${row.id}`, tag))))
       .child(div().text_size(11.5).text_color(t.dim).child(this.plain(`sel-facts-${row.id}`, [...facts, where].filter(Boolean).join("  ·  "), t.dim)))
       .child(h_flex().flex_none().flex_wrap().gap(6)
         .child(this.button("act-go", verb, t, (cx) => this.go(row, cx), true))
@@ -491,7 +495,7 @@ export default class Work extends View {
   status(t) {
     const d = this.data();
     return h_flex().flex_none().gap(8).items_center().text_size(11).text_color(t.dim)
-      .when(this.loading, (el) => el.child(svg("mods/workspace-chrome/spinner.svg").size(11).flex_none().text_color(t.working).spin(900)))
+      .when(this.loading, (el) => el.child(svg("mods/work/spinner.svg").size(11).flex_none().text_color(t.working).spin(900)))
       .when(Boolean(d?.at), (el) => el.child(this.panel ? age(d.at) : `Updated ${age(d.at)}`));
   }
 
@@ -599,6 +603,13 @@ export default class Work extends View {
           cx.notify();
           if (k === "escape") return cx.stop_propagation();
         }
+        if (k === "escape" && this.filter) {
+          this.input.set_value("");
+          this.filter = "";
+          this.sel = null;
+          cx.stop_propagation();
+          return cx.notify();
+        }
         if (k === "escape") return this.done();
         if (this.alone && k === "enter") {
           cx.stop_propagation();
@@ -626,9 +637,9 @@ export default class Work extends View {
       })
       .when(!this.alone, (el) => el.child(h_flex().flex_none().px(14).py(10).gap(12).items_center().border_b(1).border_color(t.border)
         .child(image("mods/work/sheep.png").size(28).flex_none())
-        .child(div().flex_none().text_size(14).font_semibold().text_color(t.foreground).child("Work"))
+        .child(div().flex_none().text_size(TITLE).font_semibold().text_color(t.foreground).child("Work"))
         .child(h_flex().h(36).flex_1().min_w(0).px(10).gap(8).items_center().rounded(9).border_1().border_color(t.accent).bg(t.background)
-          .child(svg("mods/workspace-chrome/search.svg").size(15).flex_none().text_color(t.dim))
+          .child(svg("mods/work/search.svg").size(15).flex_none().text_color(t.dim))
           .child(Input.new(this.input).flex_1().h_full().text_size(12.8).text_color(t.foreground)))
         .child(this.status(t))))
       .child(this.missing ? this.unset(t) : h_flex().flex_1().min_h(0).items_start()
@@ -638,10 +649,11 @@ export default class Work extends View {
           .child(rows.length ? this.list(rows, sel, t) : this.empty(t))))
         .child(this.detail(sel, t)))
       .child(h_flex().h(28).flex_none().px(14).items_center().border_t(1).border_color(t.border).text_size(11).text_color(this.busy ? t.working : c || pk ? t.ansi3 : t.dim)
-        .child(this.missing ? "esc close" : this.busy ?? this.note ?? (c ? `Move ${c.key} to ${c.status}?  ⏎ or click again to confirm  ·  esc cancel` : pk ? `Start ${pk.key} in ${this.homes()[pk.i]?.slug.split("/").pop()}?  ⏎ start  ·  ↑↓ other repo  ·  esc cancel` : h_flex().flex_1().min_w(0).gap(14).items_center()
-          .child(h_flex().flex_1().min_w(0).gap(14).overflow_hidden()
-            .children([["⏎", "go"], !this.alone && ["↑↓", "move"], [`${cmd()}N`, "new session"], this.hasPrs() && (!this.alone || this.prOf(sel)) && [`${cmd()}G`, "pull request"], [`${cmd()}O`, this.site(sel)], !this.alone && several && [`${cmd()}F`, "next project"], [`${cmd()}R`, "refresh"]]
-              .filter(Boolean).map(([k, label]) => h_flex().flex_none().gap(5).child(div().text_color(t.muted).child(k)).child(label))))
+        .child(this.missing ? "esc close" : this.busy ?? this.note ?? (c ? confirmLine(`Move ${c.key} to ${c.status}?`, "⏎ confirm", "click again") : pk ? confirmLine(`Start ${pk.key} in ${this.homes()[pk.i]?.slug.split("/").pop()}?`, "⏎ start", "↑↓ other repo") : h_flex().flex_1().min_w(0).gap(14).items_center()
+          // Most needed first; a hint that does not fit wraps onto the hidden second line, so it drops whole.
+          .child(h_flex().flex_1().min_w(0).h(28).flex_wrap().content_start().gap_x(14).overflow_hidden()
+            .children([["⏎", "go"], [`${cmd()}N`, "new session"], this.hasPrs() && (!this.alone || this.prOf(sel)) && [`${cmd()}G`, "pull request"], [`${cmd()}O`, this.site(sel)], !this.alone && several && [`${cmd()}F`, "next project"], [`${cmd()}R`, "refresh"], !this.alone && ["↑↓", "move"]]
+              .filter(Boolean).map(([k, label]) => h_flex().h(28).flex_none().gap(5).items_center().child(div().text_color(t.muted).child(k)).child(label))))
           .child(h_flex().flex_none().gap(14).items_center()
             .when(!this.alone, (el) => el.child(div().text_color(t.dim).child("● space open   ○ worktree only")))
             .child(h_flex().flex_none().gap(5).child(div().text_color(t.muted).child("esc")).child("close"))))));

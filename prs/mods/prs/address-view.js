@@ -13,7 +13,7 @@ import { itemOf } from "./review-view.js";
 import { AddressPanes, placeOf } from "./address-panes.js";
 import { elide, keptOnLeave } from "./drafts.js";
 import { spaceAt, reply } from "./data.js";
-import { mac, shift, shifted } from "./keys.js";
+import { mac, shift, shifted, confirmLine } from "./keys.js";
 
 const MARK = { fix: ["◆", "accent"], reply: ["◇", "muted"], skip: ["✗", "dim"], fixed: ["✓", "ansi2"], "not-fixed": ["!", "ansi1"] };
 // How often the dialog reads `prs.address` to follow its run; the list and the badge copy do the scanning.
@@ -514,17 +514,17 @@ export class Address {
     const save = `${mac() ? "⌘" : "Ctrl+"}⏎`;
     if (this.discarding) return { text: `Discard your changes?  ·  esc again discards  ·  ${save} saves`, warn: true };
     if (this.editing) return { text: `${save} save  ·  esc discard  ·  moving on saves`, warn: false };
-    if (this.asking === "run") return { text: `Start one fix run on ${plural(tallyOf(this.decisions()).fix, "comment")} of #${n} in its worktree? It commits and does not push  ·  ⏎ confirm  ·  esc cancel`, warn: true };
+    if (this.asking === "run") return { text: confirmLine(`Start one fix run on ${plural(tallyOf(this.decisions()).fix, "comment")} of #${n} in its worktree? It commits and does not push`, "⏎ confirm"), warn: true };
     if (this.asking === "discard") {
       const dirty = this.state?.dirty ? " The uncommitted changes in it go too." : "";
-      return { text: `Throw away every fix: reset the worktree to ${short(this.index.head)}?${dirty}  ·  ${shift()}D again  ·  esc cancel`, warn: true };
+      return { text: confirmLine(`Throw away every fix: reset the worktree to ${short(this.index.head)}?${dirty}`, `${shift()}D again`), warn: true };
     }
     if (this.asking === "submit") {
       const got = submitOf(this.submitArgs());
       if (got.error) return { text: got.error, warn: true };
       const parts = [got.push && `force-push to ${this.pushTarget()}`, got.replies.length && `post ${replies(got.replies.length)}`, got.comment && "post 1 comment", got.request.length && `re-request ${got.request.join(", ")}`].filter(Boolean);
       const said = parts.join(", ").replace(/, ([^,]*)$/, " and $1");
-      return { text: `${said[0].toUpperCase()}${said.slice(1)} on #${n}?  ·  ⏎ confirm  ·  esc cancel`, warn: true };
+      return { text: confirmLine(`${said[0].toUpperCase()}${said.slice(1)} on #${n}?`, "⏎ confirm"), warn: true };
     }
     return null;
   }
@@ -589,7 +589,8 @@ export class Address {
     if (stage !== "deciding") return null;
     const since = this.since === null ? "new commits since" : `${plural(this.since, "commit")} since`;
     const kept = this.decisions().filter((d) => d.touched).length;
-    return { line: `Triaged ${short(t0.head)} · ${since}`, more: `A re-run keeps the ${plural(kept, "decision")} you changed, marked carried to check again; the rest follow the new triage.` };
+    const more = kept ? `A re-run keeps the ${plural(kept, "decision")} you changed, marked carried to check again; the rest follow the new triage.` : "A re-run follows the new triage for every thread.";
+    return { line: `Triaged ${short(t0.head)} · ${since}`, more };
   }
 
   behind(t) {
@@ -597,7 +598,7 @@ export class Address {
     return h_flex().flex_none().mx(4).mt(4).px(10).py(6).gap(6).items_center().rounded(7).bg(t.raised).text_size(11.5)
       .child(div().flex_none().text_color(t.ansi3).child("!"))
       .child(div().flex_none().text_color(t.foreground).child(said.line))
-      .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(said.more))
+      .child(div().flex_1().min_w(0).text_color(t.dim).child(said.more))
       .child(div().id("ad-rerun").flex_none().cursor_pointer().text_color(t.accent).on_click((_e, cx) => { this.rerun(cx); cx.notify(); }).child("Re-run triage"));
   }
 

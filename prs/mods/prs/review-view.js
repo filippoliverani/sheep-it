@@ -9,7 +9,7 @@ import { linesOf, hunkAt, outlineOf, tally, startAt, elide, decided, keptOnLeave
 import { runFiles, postReview, commitsSince } from "./runs.js";
 import { hunkRows, langOf } from "./code.js";
 import { spaceAt, DEMO } from "./data.js";
-import { mac, shift, shifted } from "./keys.js";
+import { mac, shift, shifted, confirmLine } from "./keys.js";
 
 // The dialog's own letters, in one place: `a`, `u` and `x` mean something else in the list (hand off, copy link, archive).
 export const KEYS = { keep: "a", drop: "x", edit: "e", undo: "u", resume: "t", open: "o" };
@@ -353,7 +353,7 @@ export class Review {
     const n = tally(this.review, this.mine, this.lines);
     const what = [n.inline && plural(n.inline, "inline comment"), n.inBody && `${n.inBody} in the body`].filter(Boolean).join(" and ") || "the review body";
     const left = n.undecided ? ` ${n.undecided} undecided ${n.undecided === 1 ? "is" : "are"} left out` : "";
-    return `Post ${what} as ${labelOf(this.verdict())} on #${this.item.number}?${left}  ·  ⏎ confirm  ·  esc cancel`;
+    return confirmLine(`Post ${what} as ${labelOf(this.verdict())} on #${this.item.number}?${left}`, "⏎ confirm");
   }
 
   key(e, cx) {
@@ -477,7 +477,7 @@ export class Review {
     return h_flex().flex_none().mx(4).mt(4).px(10).py(6).gap(6).items_center().rounded(7).bg(t.raised).text_size(11.5)
       .child(div().flex_none().text_color(t.ansi3).child("!"))
       .child(div().flex_none().text_color(t.foreground).child(`Reviewed ${this.entry.head.slice(0, 7)} · ${since}`))
-      .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child("A re-run sets your kept and edited drafts aside to decide again; undecided findings and dropped drafts are not carried over."))
+      .child(div().flex_1().min_w(0).text_color(t.dim).child("A re-run sets your kept and edited drafts aside to decide again; undecided findings and dropped drafts are not carried over."))
       .child(div().id("review-rerun").flex_none().cursor_pointer().text_color(t.accent).on_click((_e, cx) => { this.rerun(cx); cx.notify(); }).child("Re-run review"));
   }
 
@@ -517,7 +517,7 @@ export class Review {
   }
 
   title(text, t) {
-    return div().flex_none().text_size(15.5).font_semibold().text_color(t.foreground).child(bare(text));
+    return this.host.heading(bare(text), t);
   }
 
   pill(path, line, t) {
@@ -600,8 +600,9 @@ export class Review {
     const state = r.state;
     const text = this.draftText(r);
     const [mark, color] = editing ? ["✎", "accent"] : MARK[state];
-    const action = (key, label) => div().id(`rv-${r.id}-${key}`).cursor_pointer().text_color(t.accent)
-      .on_click((_e, cx) => { this.act(key); cx.notify(); }).child(label);
+    // Keep is the card's primary action; the others are quiet text.
+    const action = (key, label) => key === "keep" ? h.button(`rv-${r.id}-${key}`, label, t, () => this.act(key), true)
+      : h.quiet(div().id(`rv-${r.id}-${key}`), t).on_click((_e, cx) => { this.act(key); cx.notify(); }).child(label);
     const actions = editing ? this.editActions(r.id, t) : this.allowed(r).map((a) => action(a, a[0].toUpperCase() + a.slice(1)));
     return v_flex().flex_none().rounded(8).border_1().border_color(editing ? t.accent : t.border).overflow_hidden()
       .child(h_flex().h(32).flex_none().px(10).gap(8).items_center().bg(t.raised).border_b(1).border_color(t.border).text_size(11.5)
