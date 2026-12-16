@@ -35,6 +35,24 @@ cmp prs/mods/prs/plain.test.js work/mods/work/plain.test.js || status=1
 
 git ls-files '*.js' '*.mjs' | xargs -n 1 node --check || status=1
 
+if command -v oxlint >/dev/null; then
+  oxlint --deny-warnings || status=1
+else
+  echo "oxlint not found: JavaScript was only syntax-checked" >&2
+fi
+
+if command -v actionlint >/dev/null; then
+  actionlint || status=1
+else
+  echo "actionlint not found: workflows were not linted" >&2
+fi
+
+if command -v zizmor >/dev/null; then
+  zizmor --quiet .github/ || status=1
+else
+  echo "zizmor not found: workflows were not audited" >&2
+fi
+
 for f in plugins/lib/*.sh scripts/*.sh; do sh -n "$f" || status=1; done
 if command -v shellcheck >/dev/null; then
   shellcheck --shell=sh --severity=warning plugins/lib/*.sh scripts/*.sh || status=1

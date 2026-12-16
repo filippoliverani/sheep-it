@@ -146,7 +146,10 @@ test("the demo review satisfies review.schema.json", () => {
     if (s.type === "array") (Array.isArray(value) ? value : problems.push(`${at}: not an array`) && []).forEach((v, n) => check(v, s.items, `${at}[${n}]`));
     if (s.type === "object") {
       for (const key of s.required) if (!(key in value)) problems.push(`${at}: no ${key}`);
-      for (const key of Object.keys(value)) s.properties[key] ? check(value[key], s.properties[key], `${at}.${key}`) : problems.push(`${at}: extra ${key}`);
+      for (const key of Object.keys(value)) {
+        if (s.properties[key]) check(value[key], s.properties[key], `${at}.${key}`);
+        else problems.push(`${at}: extra ${key}`);
+      }
     }
   };
   check(DEMO_REVIEW.structured_output, schema, "review");

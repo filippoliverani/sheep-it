@@ -21,7 +21,7 @@ function fakeSession(shown = () => true) {
   const told = [];
   return {
     told,
-    notify: async (title, body) => { told.push(title); return shown(title); },
+    notify: async (title) => { told.push(title); return shown(title); },
     tokens: async () => true,
     spacesAndPanes: async () => ({ sp: [], ps: [] }),
   };

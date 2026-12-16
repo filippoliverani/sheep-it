@@ -21,6 +21,9 @@ jobs:
         with:
           version: 1.33.1
           advanced-security: false
+      # The Go checksum database pins the module; the runner has Go and shellcheck.
+      - name: Workflow lint
+        run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
@@ -29,6 +32,8 @@ jobs:
         run: node --test prs/mods/prs/*.test.js work/mods/work/*.test.js worktrees/mods/worktree-new/*.test.js limits/mods/limits/*.test.js plugins/lib/*.test.mjs plugins/*/*.test.mjs scripts/*.test.mjs
       - name: JavaScript syntax
         run: git ls-files '*.js' '*.mjs' | xargs -n 1 node --check
+      - name: JavaScript lint
+        run: npx --yes oxlint@1.98.0 --deny-warnings
       - name: Copied files
         run: |
           cmp prs/mods/prs/problems.js work/mods/work/problems.js

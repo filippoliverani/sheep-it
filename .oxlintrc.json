@@ -1,0 +1,20 @@
+{
+  "ignorePatterns": [
+    "worktrees/mods/worktree-support/**",
+    "worktrees/mods/worktree-tabs/**",
+    "worktrees/mods/worktree-chrome/**"
+  ],
+  "rules": {
+    "no-unused-vars": ["warn", { "ignoreRestSiblings": true }]
+  },
+  "overrides": [
+    {
+      "files": ["plugins/lib/ansi.mjs", "plugins/*/render.test.mjs"],
+      "rules": { "no-control-regex": "off", "no-misleading-character-class": "off" }
+    },
+    {
+      "files": ["plugins/*/view.mjs"],
+      "rules": { "unicorn/no-thenable": "off" }
+    }
+  ]
+}

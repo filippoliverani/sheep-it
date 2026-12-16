@@ -273,7 +273,7 @@ export default class Work extends View {
   start(ticket, repo = this.homes()[0]) {
     if (this.demo) return;
     if (!repo) return notify({ title: "Work: no repo", body: "config.js lists no local checkout.", level: "error" });
-    setShared("work.repos", { ...(shared("work.repos") ?? {}), [ticket.project]: repo.path });
+    setShared("work.repos", { ...shared("work.repos"), [ticket.project]: repo.path });
     this.done();
     const task = (trackerOf(ticket)?.startTask ?? config.startTask).replaceAll("{key}", ticket.key);
     run("space.new", { folder: repo.path, name: ticket.key, argv: config.agent, task });
