@@ -1,6 +1,6 @@
 # Worktrees
 
-Git worktrees as first-class spaces, made by [worktrunk](https://worktrunk.dev) instead of Herdr's own worktree dialog, so worktrunk's hooks run and checkouts land where it puts them. The sidebar lists every worktree of a repo under its checkout, whoever created it, with its branch state, pull request and ticket. Part of sheep-it, with Work, Pull requests and Claude limits.
+Git worktrees as first-class spaces, made by [worktrunk](https://worktrunk.dev) instead of Herdr's own worktree dialog, so worktrunk's hooks run and checkouts land where it puts them. The sidebar lists every worktree of a repo under its checkout, whoever created it, with its branch state, pull request and ticket. Part of sheep-it, with Work, Pull requests and Agent limits.
 
 ![Worktrees](preview.png)
 

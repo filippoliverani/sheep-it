@@ -1,10 +1,12 @@
+import { CLIS, READS, DEFAULT_CLI } from "./agents.js";
+
 export const REVIEW_PROMPT = "Review the GitHub pull request {url} at commit {head}. Read its diff from the file {diff}, saved at that commit (the pull request may have moved on since), and the code around it in this checkout. "
   + "Do not post to GitHub, push, or change files. "
   + "Return: explanation (what it does, in plain words, for someone who has not read it); summary (your judgement); verdict (approve, request-changes or comment); "
   + "body (the review comment to the author); findings, each a defect with severity (blocking, should-fix, nit), confidence (confirmed, plausible), "
   + "path from the repository root, line in the new version of the file, title, analysis, and comment (the inline comment to post, phrased as a question, with a fix when you have one); "
   + "pointers, each a path, line, a title of a few words, and the reason a human reviewer should read that code. "
-  + "If you cannot return structured output, write that JSON to {out}.";
+  + "If you cannot return structured output, write JSON matching the schema in {schemaFile} to {out}.";
 
 export const TRIAGE_PROMPT = "You are helping the author of the GitHub pull request {url} answer its review. This checkout is at commit {head}; the pull request's diff at that commit is in the file {diff}. "
   + "The comments to address are in the file {comments}: JSON, each with an id, its kind (thread, review or conversation), its author, whether the author is a bot, its text, and for a thread its file, line and earlier messages. "
@@ -13,7 +15,8 @@ export const TRIAGE_PROMPT = "You are helping the author of the GitHub pull requ
   + "verdict: confirmed when you can name the input or state that makes its claim right, refuted when you can name where the claim fails, unproven when you can do neither, none when it makes no claim to check (a question, thanks, a bot notice); "
   + "evidence: file:line and why; reply: what the author answers, short, plain and in the first person, with no commit reference, terse and factual for a bot, empty when no answer is needed; "
   + "plan: when the comment should be fixed, the change to make, specific enough for another agent to implement test-first, else empty. "
-  + "Also return summary: one paragraph on the review as a whole.";
+  + "Also return summary: one paragraph on the review as a whole. "
+  + "If you cannot return structured output, write JSON matching the schema in {schemaFile} to {out}.";
 
 export const FIX_PROMPT = "This checkout holds the GitHub pull request {url} at commit {head}. The approved fixes are in the file {plans}: JSON, each with an id, the comment and the plan to follow. "
   + "Implement all of them in one pass, so fixes that touch the same code agree. For each change in behaviour, write a failing test first, then the fix, and run the affected tests. "
@@ -22,40 +25,52 @@ export const FIX_PROMPT = "This checkout holds the GitHub pull request {url} at 
   + "Leave no uncommitted changes. Never push and never post to GitHub. "
   + "Return: summary; comments, each with its id, status (fixed or not-fixed), summary (what changed, or why not) and files (paths changed for it); "
   + "tests: the last test command you ran, whether it passed, and the last lines of its output. "
-  + "If you cannot return structured output, write that JSON to {out}.";
+  + "If you cannot return structured output, write JSON matching the schema in {schemaFile} to {out}.";
 
-export const DEFAULTS = {
-  projects: [],
-  agent: ["claude"],
-  tasks: {
-    review: "Review {url}",
-    comments: "Address the unresolved review comments on {url}",
-    ci: "CI fails on {url}: find the failing job and fix it",
-  },
-  review: {
-    prompt: REVIEW_PROMPT,
-    command: ["claude", "-p", "--model", "opus", "--output-format", "json", "--json-schema", "{schema}"],
-    resume: ["claude", "--resume", "{session}"],
-  },
-  address: {
-    triage: { prompt: TRIAGE_PROMPT, command: ["claude", "-p", "--model", "opus", "--output-format", "json", "--json-schema", "{schema}", "--tools", "Read,Grep,Glob", "--allowedTools", "Read,Grep,Glob"] },
-    fix: { prompt: FIX_PROMPT, command: ["claude", "-p", "--model", "opus", "--output-format", "json", "--json-schema", "{schema}"] },
-    resume: ["claude", "--resume", "{session}"],
-  },
-  editor: null,
-  refreshMs: 300000,
-};
+// Today's config shape from the preset of one CLI; `reads` and `readOnly` sit beside each command they describe.
+function resolved(cli) {
+  const preset = CLIS[cli];
+  return {
+    cli,
+    projects: [],
+    agent: preset.agent,
+    tasks: {
+      review: "Review {url}",
+      comments: "Address the unresolved review comments on {url}",
+      ci: "CI fails on {url}: find the failing job and fix it",
+    },
+    review: { prompt: REVIEW_PROMPT, command: preset.review, reads: preset.reads, readOnly: preset.readOnly, resume: preset.resume },
+    address: {
+      triage: { prompt: TRIAGE_PROMPT, command: preset.triage, reads: preset.reads, readOnly: preset.readOnly },
+      fix: { prompt: FIX_PROMPT, command: preset.fix, reads: preset.reads },
+      resume: preset.resume,
+    },
+    editor: null,
+    refreshMs: 300000,
+  };
+}
+
+export const DEFAULTS = resolved(DEFAULT_CLI);
 
 export const config = { ...DEFAULTS };
+
+// A command of your own is not the preset's: unless it says otherwise, it may write and it answers in text.
+const UNKNOWN = { reads: "text", readOnly: false };
+const own = (part, unknown) => (part?.command === undefined ? part : { ...unknown, ...part });
 
 export async function configure(load = () => import("./config.js")) {
   try {
     const mine = (await load()).default;
-    const D = DEFAULTS;
+    const cli = mine?.cli ?? DEFAULT_CLI;
+    if (!Object.hasOwn(CLIS, cli)) return `Unknown cli "${cli}": one of ${Object.keys(CLIS).join(", ")}`;
+    const reads = [mine?.review?.reads, mine?.address?.triage?.reads, mine?.address?.fix?.reads].find((r) => r !== undefined && !READS.includes(r));
+    if (reads !== undefined) return `Unknown reads "${reads}": one of ${READS.join(", ")}`;
+    const D = resolved(cli);
     Object.assign(config, D, mine, {
+      cli,
       tasks: { ...D.tasks, ...mine?.tasks },
-      review: { ...D.review, ...mine?.review },
-      address: { ...D.address, ...mine?.address, triage: { ...D.address.triage, ...mine?.address?.triage }, fix: { ...D.address.fix, ...mine?.address?.fix } },
+      review: { ...D.review, ...own(mine?.review, UNKNOWN) },
+      address: { ...D.address, ...mine?.address, triage: { ...D.address.triage, ...own(mine?.address?.triage, UNKNOWN) }, fix: { ...D.address.fix, ...own(mine?.address?.fix, { reads: UNKNOWN.reads }) } },
     });
     return null;
   } catch (e) {

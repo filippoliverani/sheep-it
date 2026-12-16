@@ -12,7 +12,8 @@ export default {
       docs: null } },
     { name: "Internal", owner: "example-team", merge: "merge", repos: { playbook: null } },
   ],
-  // Handing a PR off: this agent, in the PR's worktree.
+  // Handing a PR off: this agent, in the PR's worktree. Any agent CLI's argv works (["codex"], ["opencode"]);
+  // the `/review` and `/fixup` tasks below are Claude Code slash commands: with another CLI, write them as plain text.
   agent: ["claude"],
   // The agent's first message, by what the PR needs. `{url}` is the PR's URL.
   tasks: {

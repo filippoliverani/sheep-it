@@ -1,123 +1,9 @@
 process.env.TZ = "UTC";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { look, viewOf, due, demo } from "./usage.js";
+import { viewOf, due, demo, demoAgents } from "./usage.js";
 
-const TOKEN = "sk-ant-oat01-secret";
-const KEYCHAIN = JSON.stringify({ claudeAiOauth: { accessToken: TOKEN, expiresAt: 0 } });
 const NOW = Date.parse("2026-12-04T14:56:00Z");
-
-const RESPONSE = {
-  limits: [
-    { kind: "session", percent: 58, percent_precise: 57.8, severity: "normal", is_active: true, group: "session", scope: null, resets_at: "2026-12-04T17:10:00.263146+00:00" },
-    { kind: "weekly_all", percent: 26, percent_precise: 25.8, severity: "normal", is_active: true, group: "weekly", scope: null, resets_at: "2026-12-10T13:00:00.000000+00:00" },
-    { kind: "weekly_scoped", percent: 31, percent_precise: 31.2, severity: "normal", is_active: true, group: "weekly", scope: { model: { display_name: "Fable" }, surface: "claude_code" }, resets_at: "2026-12-10T13:00:00.000000+00:00" },
-  ],
-  weekly_scoped_shares: [{ limit_index: 2, used_percent_of_weekly: 16, allowance_percent_of_weekly: 50 }],
-  extra_usage: { is_enabled: false, disabled_reason: "out_of_credits" },
-};
-
-function keychain(stdout = KEYCHAIN) {
-  return async (command) => {
-    if (command === "security") return { code: 0, stdout, stderr: "" };
-    return { code: 1, stdout: "", stderr: "No such file or directory" };
-  };
-}
-
-function answer(status, body) {
-  return async () => ({ ok: status >= 200 && status < 300, status, json: async () => body });
-}
-
-const never = () => new Promise(() => {});
-const clock = () => NOW;
-
-test("look names each limit and attaches the share", async () => {
-  const data = await look(null, { run: keychain(), get: answer(200, RESPONSE), timeout: never, now: clock });
-  assert.deepEqual(data.limits.map((l) => [l.kind, l.name, l.percent, l.share]), [
-    ["session", "Session (5h)", 57.8, null],
-    ["weekly_all", "Weekly (all models)", 25.8, null],
-    ["weekly_scoped", "Weekly (Fable)", 31.2, { used: 16, allowance: 50 }],
-  ]);
-  assert.deepEqual(data.credits, { on: false, reason: "out_of_credits" });
-  assert.equal(data.error, null);
-  assert.equal(data.got, NOW);
-});
-
-test("look keeps the token out of what it returns", async () => {
-  const sent = [];
-  const get = async (url, options) => {
-    sent.push(options.headers.Authorization);
-    throw new Error(`request to ${url} with Bearer ${TOKEN} failed`);
-  };
-  const data = await look(null, { run: keychain(), get, timeout: never, now: clock });
-  assert.deepEqual(sent, [`Bearer ${TOKEN}`]);
-  assert.equal(data.error.kind, "offline");
-  assert.ok(!JSON.stringify(data).includes(TOKEN));
-});
-
-test("look reads the credentials file when the Keychain has nothing", async () => {
-  const run = async (command) => {
-    if (command === "security") throw new Error("security: not found");
-    return { code: 0, stdout: KEYCHAIN, stderr: "" };
-  };
-  const sent = [];
-  const get = async (url, options) => { sent.push(options.headers.Authorization); return answer(200, RESPONSE)(); };
-  const data = await look(null, { run, get, timeout: never, now: clock });
-  assert.deepEqual(sent, [`Bearer ${TOKEN}`]);
-  assert.equal(data.limits.length, 3);
-});
-
-test("look says signed out without asking the endpoint when there is no token", async () => {
-  let asked = 0;
-  const get = async () => { asked += 1; return answer(200, RESPONSE)(); };
-  const run = async () => ({ code: 44, stdout: "", stderr: "The specified item could not be found in the keychain." });
-  const data = await look(null, { run, get, timeout: never, now: clock });
-  assert.equal(asked, 0);
-  assert.equal(data.error.kind, "signed-out");
-});
-
-test("look says the sign-in expired on 401", async () => {
-  const body = { type: "error", error: { type: "authentication_error", message: "Invalid bearer token" } };
-  const data = await look(null, { run: keychain(), get: answer(401, body), timeout: never, now: clock });
-  assert.equal(data.error.kind, "expired");
-});
-
-test("look says rate limited on 429", async () => {
-  const data = await look(null, { run: keychain(), get: answer(429, {}), timeout: never, now: clock });
-  assert.equal(data.error.kind, "rate");
-});
-
-test("look says offline when the request cannot be made", async () => {
-  const get = async () => { throw new TypeError("fetch failed"); };
-  const data = await look(null, { run: keychain(), get, timeout: never, now: clock });
-  assert.deepEqual(data.error, { kind: "offline", detail: "fetch failed" });
-});
-
-test("look gives up when the endpoint does not answer in time", async () => {
-  const data = await look(null, { run: keychain(), get: never, timeout: async () => {}, now: clock });
-  assert.equal(data.error.kind, "down");
-});
-
-test("look says the shape changed when there is no limits list", async () => {
-  const data = await look(null, { run: keychain(), get: answer(200, { usage: [] }), timeout: never, now: clock });
-  assert.equal(data.error.kind, "changed");
-  assert.deepEqual(data.limits, []);
-});
-
-test("look keeps the last limits when a look fails", async () => {
-  const before = await look(null, { run: keychain(), get: answer(200, RESPONSE), timeout: never, now: () => NOW - 60000 });
-  const get = async () => { throw new TypeError("fetch failed"); };
-  const data = await look(before, { run: keychain(), get, timeout: never, now: clock });
-  assert.deepEqual(data.limits, before.limits);
-  assert.equal(data.got, NOW - 60000);
-  assert.equal(data.at, NOW);
-  assert.equal(data.error.kind, "offline");
-});
-
-test("look reads a reset time with six fractional digits", async () => {
-  const data = await look(null, { run: keychain(), get: answer(200, RESPONSE), timeout: never, now: clock });
-  assert.equal(data.limits[0].resetsAt, Date.parse("2026-12-04T17:10:00.263Z"));
-});
 
 function limit(fields) {
   return { kind: "session", name: "Session (5h)", percent: 57.8, severity: "normal", resetsAt: null, share: null, ...fields };
@@ -171,24 +57,6 @@ test("a limit with no reset time has no reset line", () => {
   assert.equal(rowOf({ resetsAt: null }).resets, "");
 });
 
-test("a scoped limit is named by its model", async () => {
-  const body = { limits: [{ kind: "weekly_scoped", percent: 3, scope: { model: { display_name: "Fable" }, surface: "claude_code" } }] };
-  const d = await look(null, { run: keychain(), get: answer(200, body), timeout: never, now: clock });
-  assert.equal(viewOf(d, NOW).rows[0].name, "Weekly (Fable)");
-});
-
-test("a scoped limit with no model is named by its surface", async () => {
-  const body = { limits: [{ kind: "weekly_scoped", percent: 3, scope: { surface: "claude_code" } }] };
-  const d = await look(null, { run: keychain(), get: answer(200, body), timeout: never, now: clock });
-  assert.equal(viewOf(d, NOW).rows[0].name, "Weekly (claude_code)");
-});
-
-test("an unknown kind is shown in words", async () => {
-  const body = { limits: [{ kind: "monthly_pool", percent: 7 }] };
-  const d = await look(null, { run: keychain(), get: answer(200, body), timeout: never, now: clock });
-  assert.equal(viewOf(d, NOW).rows[0].name, "Monthly pool");
-});
-
 test("the credits line says on, or off with the reason in words", () => {
   assert.equal(viewOf(data({ credits: { on: true, reason: null } }), NOW).credits, "Usage credits: on");
   assert.equal(viewOf(data({ credits: { on: false, reason: "out_of_credits" } }), NOW).credits, "Usage credits: off (out of credits)");
@@ -237,21 +105,21 @@ test("a look is due when there is none", () => {
 });
 
 test("the full demo draws three calm limits", () => {
-  const view = viewOf(demo("full", NOW), NOW);
+  const view = viewOf(demo("full", NOW).claude, NOW);
   assert.equal(view.state, "ready");
   assert.deepEqual(view.rows.map((r) => r.name), ["Session (5h)", "Weekly (all models)", "Weekly (Fable)"]);
   assert.equal(view.rows[0].resets, "resets Fri 04 Dec 17:10 · in 2 h 14 min");
-  assert.deepEqual(viewOf(demo(true, NOW), NOW), view);
+  assert.deepEqual(viewOf(demo(true, NOW).claude, NOW), view);
 });
 
 test("the near demo draws a near and a reached limit", () => {
-  const view = viewOf(demo("near", NOW), NOW);
+  const view = viewOf(demo("near", NOW).claude, NOW);
   assert.deepEqual(view.rows.map((r) => r.tag), ["near limit", "limit reached", "limit reached"]);
   assert.equal(view.credits, "Usage credits: on");
 });
 
 test("the long demo draws six limits with the longest strings", () => {
-  const view = viewOf(demo("long", NOW), NOW);
+  const view = viewOf(demo("long", NOW).claude, NOW);
   assert.equal(view.rows.length, 6);
   assert.ok(view.rows.some((r) => r.resets === ""));
   assert.ok(view.rows.some((r) => r.name === "Monthly pool"));
@@ -259,19 +127,19 @@ test("the long demo draws six limits with the longest strings", () => {
 });
 
 test("the empty demo draws no limits and no problem", () => {
-  const view = viewOf(demo("empty", NOW), NOW);
+  const view = viewOf(demo("empty", NOW).claude, NOW);
   assert.equal(view.state, "empty");
   assert.equal(view.problem, null);
 });
 
 test("the failed demo draws an expired sign-in", () => {
-  const view = viewOf(demo("failed", NOW), NOW);
+  const view = viewOf(demo("failed", NOW).claude, NOW);
   assert.equal(view.state, "failed");
   assert.equal(view.problem.text, "Claude Code's sign-in has expired.");
 });
 
 test("the stale demo draws old rows under a problem", () => {
-  const view = viewOf(demo("stale", NOW), NOW);
+  const view = viewOf(demo("stale", NOW).claude, NOW);
   assert.equal(view.state, "ready");
   assert.equal(view.rows.length, 3);
   assert.equal(view.problem.text, "No connection to api.anthropic.com.");
@@ -280,4 +148,16 @@ test("the stale demo draws old rows under a problem", () => {
 
 test("the loading demo has no data", () => {
   assert.equal(demo("loading", NOW), null);
+});
+
+test("the tabs demo lists Claude and Codex, each with its rows", () => {
+  assert.deepEqual(demoAgents("tabs"), ["claude", "codex"]);
+  const data = demo("tabs", NOW);
+  assert.deepEqual(viewOf(data.claude, NOW).rows.map((r) => r.name), ["Session (5h)", "Weekly (all models)", "Weekly (Fable)"]);
+  assert.deepEqual(viewOf(data.codex, NOW).rows.map((r) => [r.name, r.tag]), [["5 hours", "near limit"], ["30 days", null]]);
+});
+
+test("the none demo opens on an agent with no source", () => {
+  assert.deepEqual(demoAgents("none"), ["opencode", "claude"]);
+  assert.deepEqual(Object.keys(demo("none", NOW)), ["claude"]);
 });

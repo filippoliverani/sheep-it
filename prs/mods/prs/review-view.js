@@ -310,7 +310,7 @@ export class Review {
 
   rerun(cx) {
     const aside = this.mine.posted ? 0 : carriedOf(this.review, this.mine).length;
-    this.host.startReview(this.item, cx, {}, aside);
+    this.host.startRun("review", this.item, cx, {}, aside);
   }
 
   // The first ⏎ on Submit asks; the second posts.
@@ -384,7 +384,7 @@ export class Review {
     }
     if (k === "escape") return host.done();
     if (!this.review) {
-      if (shifted(e, "r") && this.entry) host.startReview(this.item, cx);
+      if (shifted(e, "r") && this.entry) host.startRun("review", this.item, cx);
       else if (k === KEYS.open) cx.open_url(this.url);
       else return;
       return handled();

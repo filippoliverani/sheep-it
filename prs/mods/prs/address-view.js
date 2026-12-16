@@ -308,7 +308,7 @@ export class Address {
 
   rerun(cx) {
     const carried = this.stage() === "submitted" ? 0 : this.decisions().filter((d) => d.touched).length;
-    this.host.startAddress(this.item, cx, {}, carried);
+    this.host.startRun("address", this.item, cx, {}, carried);
   }
 
   canDiscard() {
@@ -452,7 +452,7 @@ export class Address {
     }
     if (k === "escape") return host.done();
     if (!this.triage) {
-      if (shifted(e, "f") && this.index) host.startAddress(this.item, cx);
+      if (shifted(e, "f") && this.index) host.startRun("address", this.item, cx);
       else if (k === "o") cx.open_url(this.url);
       else return;
       return handled();
@@ -462,7 +462,7 @@ export class Address {
     if (k === "down" || k === "j") this.move(1);
     else if (k === "up" || k === "k") this.move(-1);
     else if (shifted(e, "s")) this.pick("pinned");
-    else if (shifted(e, "f")) { if (this.index.status === "running") host.startAddress(this.item, cx); else this.rerun(cx); }
+    else if (shifted(e, "f")) { if (this.index.status === "running") host.startRun("address", this.item, cx); else this.rerun(cx); }
     else if (shifted(e, "d")) { if (this.canDiscard()) this.asking = "discard"; }
     else if (["1", "2", "3"].includes(k)) this.choose(r, CHOICES[Number(k) - 1][0]);
     else if (k === "e") this.act(r, "reply");

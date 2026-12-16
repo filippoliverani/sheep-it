@@ -2,10 +2,11 @@ import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle, TextView, TextareaState, Textarea, InputState, Input } from "gpui-base";
 import { theme, settings, nextCommand, props, shared, setShared, closeOverlay, openOverlay, notify, setBadge, run, spaces, panes, checking, window, appHome, home, readTextFile } from "herdr";
 import { config, configure, listingOf } from "./settings.js";
-import { fill, fitsRead, resultOf, statusOf, opens, nearOf, readyUnseen, spanOf, DEMO_REVIEWS } from "./review.js";
+import { fill, fitsRead, resultOf, statusOf, opens, readyUnseen, startOf, STARTS, DEMO_REVIEWS } from "./review.js";
 import { pullOf, launch, runFiles, alive, stop, headOf, addressInput, worktreeState } from "./runs.js";
 import { commentsOf, triageOf, fixOf, blockedOf, addressStatusOf, addressOpens, canAddress, DEMO_ADDRESS } from "./address.js";
 import { prefillOf } from "./answers.js";
+import { cliOf } from "./agents.js";
 import { Review } from "./review-view.js";
 import { Address } from "./address-view.js";
 import { load, detail, reply, resolve, approve, merge, worktreeFor, spaceAt, treesOf, SOURCES, DEMO, DEMO_DETAIL, DEMO_ARCHIVED } from "./data.js";
@@ -97,6 +98,12 @@ const KINDS = {
     extra: async (r) => ({ fixed: await headOf(r.worktree) }),
     toast: { ready: "Fixes ready", command: "address" },
   },
+};
+// The app side of each start in STARTS: the kind of run it launches, the index entry it checks, its name in toasts,
+// how it launches once the worktree and diff are in hand (true when it did), and the dialog that follows it.
+const RUNS = {
+  review: { kind: KINDS.review, what: "Agent review", entry: (host, url) => host.reviews()[url], launch: (host, at) => host.launchReview(at), open: (host, item) => host.openReview(item) },
+  address: { kind: KINDS.triage, what: "Address review", entry: (host, url) => host.addressEntryOf(url), launch: (host, at) => host.launchTriage(at), open: (host, item) => host.openAddress(item) },
 };
 const RUN_KEYS = [...new Set(Object.values(KINDS).map((k) => k.key))];
 const running = () => RUN_KEYS.some((key) => Object.values(shared(key) ?? {}).some((r) => r.status === "running"));
@@ -457,57 +464,82 @@ export default class Prs extends View {
     if (item) openOverlay({ ...DIALOG, props: { review: item.url, ...(this.demo ? { demo: true } : {}) } });
   }
 
-  // Starts an agent review of `item` in its worktree. `ok` holds the confirmations already given with a second ⇧R;
-  // `aside` is how many drafts a re-run sets aside (asked for from the review dialog).
-  startReview(item, cx, ok = {}, aside = 0) {
+  // Starts the run `name` of STARTS on `item` in its worktree. `ok` holds the confirmations already given with a
+  // second key; `redo` is how many drafts or decisions a re-run sets aside or carries over (asked for from its dialog).
+  startRun(name, item, cx, ok = {}, redo = 0) {
     if (!item || this.busy) return;
     if (this.demo) return (this.note = "Demo rows start nothing");
     const repo = checkoutOf(item);
     if (!repo) return (this.note = `No local checkout of ${item.repo} in config.js`);
-    const entry = this.reviews()[item.url];
-    const again = { "review-tree": "reviews anyway", "review-stop": "stops it" };
-    const ask = (kind, say) => { this.confirm = { kind, url: item.url, item, ok: { ...ok, [kind]: true }, aside, say: `${say}  ·  ${shift()}R again ${again[kind] ?? "starts the review"}  ·  esc cancel` }; };
-    if (entry?.status === "running") {
-      return ok["review-stop"] ? this.stopRun("prs.reviews", "Agent review", item, entry, cx) : ask("review-stop", `Reviewing #${item.number} · ${spanOf(Date.now() - entry.started)}. Stop it?`);
-    }
-    if (aside && !ok["review-aside"]) return ask("review-aside", `Re-run the review of #${item.number}? ${aside} ${aside === 1 ? "draft is" : "drafts are"} set aside for it, to decide again; undecided findings and dropped drafts are not carried over`);
-    const near = nearOf(shared("limits.data"), Date.now());
-    if (near && !ok.review) return ask("review", `Claude limits: ${near.names.join(", ")} (${near.age})`);
+    const { letter, again, starts } = STARTS[name];
+    const run = RUNS[name];
+    const ask = (kind, say) => { this.confirm = { kind, url: item.url, item, ok: { ...ok, [kind]: true }, redo, say: `${say}  ·  ${shift()}${letter} again ${again[kind] ?? starts}  ·  esc cancel` }; };
+    const entry = run.entry(this, item.url);
+    const { readOnly, command } = run.kind.settings();
+    const cli = cliOf(command);
+    const next = startOf(name, { entry, ok, redo, number: item.number, now: Date.now(), readOnly, cli, limits: shared("limits.data")?.[cli] });
+    if (next.stop) return this.stopRun(run.kind.key, run.what, item, entry, cx);
+    if (next.ask) return ask(next.ask, next.say);
     this.busy = `Preparing #${item.number}…`;
     cx.notify();
     cx.spawn(async (cx) => {
       try {
         const worktree = await worktreeFor(repo, item);
         const { head, patch } = await pullOf(item.url);
-        if (!fitsRead(patch)) throw new Error("Its diff is over 1 MiB, more than the review dialog can read");
-        const at = await headOf(worktree);
-        if (at !== head && !ok["review-tree"]) ask("review-tree", `The worktree is at ${String(at).slice(0, 7)}, the pull request at ${head.slice(0, 7)}`);
-        else {
-          await this.launchRun(KINDS.review, item, worktree, head, { "diff.patch": patch });
-          // From the list, follow the run in the review dialog; the review dialog follows its own re-run.
-          if (!this.review) this.openReview(item);
-        }
+        if (!fitsRead(patch)) throw new Error(`Its diff is over 1 MiB, more than the ${name} dialog can read`);
+        // From the list, follow the run in its dialog; a dialog follows its own re-run.
+        if (await run.launch(this, { item, worktree, head, patch, ok, ask }) && !this.review) run.open(this, item);
       } catch (e) {
-        notify({ title: `Agent review for #${item.number} did not start`, body: String(e?.message ?? e), level: "error" });
+        notify({ title: `${run.what} for #${item.number} did not start`, body: String(e?.message ?? e), level: "error" });
       }
       this.busy = null;
       cx.notify();
     });
   }
 
+  // Launches an agent review, unless the worktree is not at the pull request's head and that was not confirmed.
+  async launchReview({ item, worktree, head, patch, ok, ask }) {
+    const at = await headOf(worktree);
+    if (at !== head && !ok["review-tree"]) {
+      ask("review-tree", `The worktree is at ${String(at).slice(0, 7)}, the pull request at ${head.slice(0, 7)}`);
+      return false;
+    }
+    await this.launchRun(KINDS.review, item, worktree, head, { "diff.patch": patch });
+    return true;
+  }
+
+  // Launches a triage of the comments others left, unless the worktree is blocked or nothing is left to address.
+  async launchTriage({ item, worktree, head, patch }) {
+    const state = await worktreeState(worktree);
+    const blocked = blockedOf({ rebasing: state.rebasing, detached: state.detached, dirty: state.dirty, at: state.head, head, worktree, runs: this.runningEntries(), number: item.number });
+    if (blocked) {
+      this.note = blocked;
+      return false;
+    }
+    const comments = commentsOf(await addressInput(item.url), shared("prs.data")?.me ?? "");
+    if (!comments.length) {
+      this.note = `Nothing to address on #${item.number}`;
+      return false;
+    }
+    await this.launchRun(KINDS.triage, item, worktree, head, { "diff.patch": patch, "comments.json": JSON.stringify(comments, null, 2) }, { asked: comments.length });
+    return true;
+  }
+
   // Writes the run's folder with its `inputs` (`{ <file name>: text }`), starts the agent on it and records the run
-  // as running. The prompt knows each input file as `{<name without extension>}`, its path.
+  // as running. The prompt knows each input file as `{<name without extension>}`, its path. The schema is written
+  // beside them for CLIs that take it as a file (`{schemaFile}`); `{prompt}` is for a CLI that ignores stdin.
   async launchRun(kind, item, worktree, head, inputs, entryExtra = {}) {
     const schema = JSON.stringify(JSON.parse(await readTextFile(`${appHome()}/mods/prs/${kind.schema}`)));
-    const { prompt: asked, command } = kind.settings();
+    const { prompt: asked, command, reads } = kind.settings();
     const started = Date.now();
     const run = String(started);
     const dir = `${home()}/.local/state/sheep-it/prs/${kind.folder}/${tokenOf(item.url)}/${run}`;
     const out = `${dir}/out.json`;
+    const schemaFile = `${dir}/schema.json`;
     const files = Object.fromEntries(Object.keys(inputs).map((name) => [name.replace(/\.[^.]*$/, ""), `${dir}/${name}`]));
-    const prompt = fill(asked, { url: item.url, head, out, ...files });
-    const argv = command.map((a) => fill(a, { schema, url: item.url, out }));
-    const pid = await launch({ dir, worktree, prompt, inputs, meta: { url: item.url, head, worktree, started, argv }, argv });
+    const prompt = fill(asked, { url: item.url, head, out, schemaFile, ...files });
+    const argv = command.map((a) => fill(a, { schema, schemaFile, url: item.url, out, prompt }));
+    const pid = await launch({ dir, worktree, prompt, inputs: { ...inputs, "schema.json": schema }, meta: { url: item.url, head, worktree, started, argv, reads }, argv });
     this.track(kind.key, { [item.url]: { kind: kind.name, run, dir, worktree, head, started, pid, status: "running", ...entryExtra } });
   }
 
@@ -531,7 +563,7 @@ export default class Prs extends View {
   // ⇧R on a row: open a running or finished review, else start one.
   agent(item, cx) {
     if (opens(this.entryOf(item?.url))) return this.openReview(item);
-    this.startReview(item, cx);
+    this.startRun("review", item, cx);
   }
 
   openAddress(item) {
@@ -541,54 +573,12 @@ export default class Prs extends View {
   // ⇧F on a row: open a running or ready address review (or a failed fix run), else start a triage.
   address(item, cx) {
     if (addressOpens(this.addressEntryOf(item?.url))) return this.openAddress(item);
-    this.startAddress(item, cx);
+    this.startRun("address", item, cx);
   }
 
   // The worktree's runs that block another: every running entry of both run indexes.
   runningEntries() {
     return RUN_KEYS.flatMap((key) => Object.values(shared(key) ?? {}));
-  }
-
-  // Starts a triage of the comments others left on `item`. `ok` holds the confirmations already given with a
-  // second ⇧F; `carried` is how many decisions a re-run carries over (asked for from the address dialog).
-  startAddress(item, cx, ok = {}, carried = 0) {
-    if (!item || this.busy) return;
-    if (this.demo) return (this.note = "Demo rows start nothing");
-    const repo = checkoutOf(item);
-    if (!repo) return (this.note = `No local checkout of ${item.repo} in config.js`);
-    const entry = this.addressEntryOf(item.url);
-    const again = { "address-stop": "stops it", "address-aside": "re-runs the triage" };
-    const ask = (kind, say) => { this.confirm = { kind, url: item.url, item, ok: { ...ok, [kind]: true }, carried, say: `${say}  ·  ${shift()}F again ${again[kind] ?? "starts the triage"}  ·  esc cancel` }; };
-    if (entry?.status === "running") {
-      const doing = entry.kind === "fix" ? "Fixing" : "Triaging";
-      return ok["address-stop"] ? this.stopRun("prs.address", "Address review", item, entry, cx) : ask("address-stop", `${doing} #${item.number} · ${spanOf(Date.now() - entry.started)}. Stop it?`);
-    }
-    if (carried && !ok["address-aside"]) return ask("address-aside", `Re-run the triage of #${item.number}? ${carried} ${carried === 1 ? "decision carries" : "decisions carry"} over, marked to check again`);
-    const near = nearOf(shared("limits.data"), Date.now());
-    if (near && !ok.address) return ask("address", `Claude limits: ${near.names.join(", ")} (${near.age})`);
-    this.busy = `Preparing #${item.number}…`;
-    cx.notify();
-    cx.spawn(async (cx) => {
-      try {
-        const worktree = await worktreeFor(repo, item);
-        const { head, patch } = await pullOf(item.url);
-        if (!fitsRead(patch)) throw new Error("Its diff is over 1 MiB, more than the address dialog can read");
-        const state = await worktreeState(worktree);
-        const blocked = blockedOf({ rebasing: state.rebasing, detached: state.detached, dirty: state.dirty, at: state.head, head, worktree, runs: this.runningEntries(), number: item.number });
-        const comments = blocked ? [] : commentsOf(await addressInput(item.url), shared("prs.data")?.me ?? "");
-        if (blocked) this.note = blocked;
-        else if (!comments.length) this.note = `Nothing to address on #${item.number}`;
-        else {
-          await this.launchRun(KINDS.triage, item, worktree, head, { "diff.patch": patch, "comments.json": JSON.stringify(comments, null, 2) }, { asked: comments.length });
-          // From the list, follow the run in the address dialog; the address dialog follows its own re-run.
-          if (!this.review) this.openAddress(item);
-        }
-      } catch (e) {
-        notify({ title: `Address review for #${item.number} did not start`, body: String(e?.message ?? e), level: "error" });
-      }
-      this.busy = null;
-      cx.notify();
-    });
   }
 
   // Starts the fix run on the plans the person approved, in the worktree the triage ran in, at the triage's head.
@@ -765,8 +755,8 @@ export default class Prs extends View {
   }
 
   confirmed(c, cx) {
-    if (c.kind.startsWith("review")) return this.startReview(c.item, cx, c.ok, c.aside);
-    if (c.kind.startsWith("address")) return this.startAddress(c.item, cx, c.ok, c.carried);
+    const start = c.kind.split("-")[0];
+    if (Object.hasOwn(STARTS, start)) return this.startRun(start, c.item, cx, c.ok, c.redo);
     const item = this.current()?.item;
     if (!item || item.url !== c.url) return;
     if (c.kind === "resolve") this.act("Resolving…", c.url, () => resolve(c.thread), cx);

@@ -4,7 +4,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, readFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fill, launchOf, probeOf, isRun, stopOf, fitsRead, statusOf, opens, nearOf, readyUnseen, resultOf, DEMO_REVIEW } from "./review.js";
+import { fill, launchOf, probeOf, isRun, stopOf, fitsRead, statusOf, opens, nearOf, readyUnseen, resultOf, answerOf, startOf, DEMO_REVIEW } from "./review.js";
 
 const MIN = 60000;
 
@@ -95,7 +95,23 @@ test("a run with no structured_output reads the out file", () => {
   assert.equal(got.review.summary, "From the file.");
   assert.equal(got.session, null);
   assert.deepEqual(resultOf({ code: "0\n", stdout: "{}", stderr: "", out: null }),
-    { ok: false, reason: "The agent returned no review: no structured_output and no {out} file", session: null });
+    { ok: false, reason: "The agent returned no review: none in its output and no {out} file", session: null });
+});
+
+test("a codex run's meta reads its JSONL: the thread id is the session and the answer comes from the {out} file", () => {
+  const stdout = [
+    { type: "thread.started", thread_id: "01a27ff6-cbc9-7900-8732-b2777c1e0fb9" },
+    { type: "item.completed", item: { id: "item_0", type: "agent_message", text: "I will read the diff first." } },
+    { type: "turn.completed", usage: {} },
+  ].map((e) => JSON.stringify(e)).join("\n");
+  const out = JSON.stringify(answer({ summary: "From codex." }));
+  assert.deepEqual(answerOf({ code: "0\n", stdout, stderr: "", out, meta: '{"reads":"codex"}' }),
+    { ok: true, answer: answer({ summary: "From codex." }), session: "01a27ff6-cbc9-7900-8732-b2777c1e0fb9" });
+});
+
+test("a run with no meta.json reads as claude", () => {
+  assert.deepEqual(answerOf({ code: "0\n", stdout: JSON.stringify(CLAUDE), stderr: "", out: null, meta: null }),
+    { ok: true, answer: CLAUDE.structured_output, session: "f94c365d-fe6e-4e6f-8aee-ede80bf7a1c5" });
 });
 
 test("a non-zero exit gives the agent's own reason and keeps the session", () => {
@@ -188,4 +204,63 @@ test("a ready review counts until its dialog is opened", () => {
   assert.equal(readyUnseen(reviews, null), 2);
   assert.equal(readyUnseen(reviews, { "https://example.com/pr/1": { opened: 3000 } }), 1);
   assert.equal(readyUnseen(null, null), 0);
+});
+
+const NOW = 10_000_000;
+const CLEAR = { number: 12, now: NOW, readOnly: true, cli: "claude", limits: null };
+const NEAR = { limits: [{ name: "Session", percent: 85 }], got: NOW - 120_000 };
+
+test("a start with nothing to ask goes", () => {
+  assert.deepEqual(startOf("review", CLEAR), { go: true });
+  assert.deepEqual(startOf("address", CLEAR), { go: true });
+});
+
+test("a start on a running review asks to stop it, and stops it once confirmed", () => {
+  const entry = { status: "running", started: NOW - 240_000 };
+  assert.deepEqual(startOf("review", { ...CLEAR, entry }), { ask: "review-stop", say: "Reviewing #12 · 4m. Stop it?" });
+  assert.deepEqual(startOf("review", { ...CLEAR, entry, ok: { "review-stop": true } }), { stop: true });
+});
+
+test("a start on a running triage or fix names which one it stops", () => {
+  const started = NOW - 30_000;
+  assert.deepEqual(startOf("address", { ...CLEAR, entry: { status: "running", kind: "triage", started } }), { ask: "address-stop", say: "Triaging #12 · <1m. Stop it?" });
+  assert.deepEqual(startOf("address", { ...CLEAR, entry: { status: "running", kind: "fix", started } }), { ask: "address-stop", say: "Fixing #12 · <1m. Stop it?" });
+  assert.deepEqual(startOf("address", { ...CLEAR, entry: { status: "running", kind: "fix", started }, ok: { "address-stop": true } }), { stop: true });
+});
+
+test("a finished run is no reason to ask", () => {
+  assert.deepEqual(startOf("review", { ...CLEAR, entry: { status: "ready" } }), { go: true });
+});
+
+test("a review re-run says how many drafts it sets aside", () => {
+  assert.deepEqual(startOf("review", { ...CLEAR, redo: 1 }), { ask: "review-aside", say: "Re-run the review of #12? 1 draft is set aside for it, to decide again; undecided findings and dropped drafts are not carried over" });
+  assert.deepEqual(startOf("review", { ...CLEAR, redo: 3 }).say, "Re-run the review of #12? 3 drafts are set aside for it, to decide again; undecided findings and dropped drafts are not carried over");
+  assert.deepEqual(startOf("review", { ...CLEAR, redo: 3, ok: { "review-aside": true } }), { go: true });
+});
+
+test("a triage re-run says how many decisions carry over", () => {
+  assert.deepEqual(startOf("address", { ...CLEAR, redo: 1 }), { ask: "address-aside", say: "Re-run the triage of #12? 1 decision carries over, marked to check again" });
+  assert.deepEqual(startOf("address", { ...CLEAR, redo: 2 }).say, "Re-run the triage of #12? 2 decisions carry over, marked to check again");
+});
+
+test("a CLI with no read-only mode is asked about, named by the program the command runs", () => {
+  const agy = { ...CLEAR, readOnly: false, cli: "agy" };
+  assert.deepEqual(startOf("review", agy), { ask: "review-writes", say: "Antigravity has no read-only mode: this review can edit files and run commands in the worktree, and it reads text others wrote" });
+  assert.deepEqual(startOf("address", agy), { ask: "address-writes", say: "Antigravity has no read-only mode: this triage can edit files and run commands in the worktree, and it reads text others wrote" });
+  assert.deepEqual(startOf("review", { ...agy, ok: { "review-writes": true } }), { go: true });
+  assert.deepEqual(startOf("address", { ...CLEAR, readOnly: false, cli: "my-agent" }).say, "my-agent has no read-only mode: this triage can edit files and run commands in the worktree, and it reads text others wrote");
+});
+
+test("a CLI near its limits is asked about, named by the program the command runs", () => {
+  assert.deepEqual(startOf("review", { ...CLEAR, cli: "codex", limits: NEAR }), { ask: "review", say: "Codex limits: Session 85% (2m ago)" });
+  assert.deepEqual(startOf("address", { ...CLEAR, cli: "codex", limits: NEAR }), { ask: "address", say: "Codex limits: Session 85% (2m ago)" });
+  assert.deepEqual(startOf("address", { ...CLEAR, cli: "codex", limits: NEAR, ok: { address: true } }), { go: true });
+});
+
+test("a start asks one question at a time: stop, then re-run, then write access, then limits", () => {
+  const all = { ...CLEAR, entry: { status: "running", kind: "triage", started: NOW }, redo: 1, readOnly: false, cli: "agy", limits: NEAR };
+  assert.equal(startOf("address", all).ask, "address-stop");
+  assert.equal(startOf("address", { ...all, entry: null }).ask, "address-aside");
+  assert.equal(startOf("address", { ...all, entry: null, ok: { "address-aside": true } }).ask, "address-writes");
+  assert.equal(startOf("address", { ...all, entry: null, ok: { "address-aside": true, "address-writes": true } }).ask, "address");
 });

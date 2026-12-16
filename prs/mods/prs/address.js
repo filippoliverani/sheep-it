@@ -45,7 +45,7 @@ const titleOf = (comment) => firstLine(comment.thread?.[0]?.body ?? comment.body
 
 // The shape both runs answer in, the agent's `<noun>`: an object with a summary and a list of comments, or why not.
 function commentsAnswerOf(files, noun) {
-  const got = answerOf(files, `The agent returned no ${noun}: no structured_output and no {out} file`);
+  const got = answerOf(files, `The agent returned no ${noun}: none in its output and no {out} file`);
   if (!got.ok) return got;
   const { answer: a, session } = got;
   if (!a || typeof a !== "object") return { ok: false, reason: `The agent's ${noun} is not a JSON object`, session };

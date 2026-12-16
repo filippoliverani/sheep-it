@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { config, configure, DEFAULTS, listingOf, REVIEW_PROMPT } from "./settings.js";
+import { config, configure, DEFAULTS, listingOf, REVIEW_PROMPT, TRIAGE_PROMPT, FIX_PROMPT } from "./settings.js";
 import { fill } from "./review.js";
 
 test("the bundled review prompt reads the diff the run saved, not a fresh one", () => {
@@ -46,6 +46,75 @@ test("a config.js that sets only the triage prompt keeps both commands, the fix 
   assert.equal(config.address.fix.prompt, DEFAULTS.address.fix.prompt);
   assert.deepEqual(config.address.fix.command, ["claude", "-p", "--model", "opus", "--output-format", "json", "--json-schema", "{schema}"]);
   assert.deepEqual(config.address.resume, ["claude", "--resume", "{session}"]);
+});
+
+const CODEX_RUN = ["codex", "exec", "--json", "--output-schema", "{schemaFile}", "-o", "{out}"];
+
+test("cli codex gives codex's commands, reads, resume and hand-off agent", async () => {
+  assert.equal(await configure(() => Promise.resolve({ default: { cli: "codex" } })), null);
+  assert.equal(config.cli, "codex");
+  assert.deepEqual(config.agent, ["codex"]);
+  assert.deepEqual(config.review, { prompt: REVIEW_PROMPT, command: [...CODEX_RUN, "-s", "read-only", "-"], reads: "codex", readOnly: true, resume: ["codex", "resume", "{session}"] });
+  assert.deepEqual(config.address.triage.command, [...CODEX_RUN, "-s", "read-only", "-"]);
+  assert.equal(config.address.triage.reads, "codex");
+  assert.equal(config.address.triage.readOnly, true);
+  assert.deepEqual(config.address.fix.command, [...CODEX_RUN, "-s", "danger-full-access", "-"]);
+  assert.equal(config.address.fix.reads, "codex");
+  assert.deepEqual(config.address.resume, ["codex", "resume", "{session}"]);
+});
+
+test("cli codex with a review prompt of its own keeps codex's command", async () => {
+  await configure(() => Promise.resolve({ default: { cli: "codex", review: { prompt: "Review {url}" } } }));
+  assert.equal(config.review.prompt, "Review {url}");
+  assert.deepEqual(config.review.command, [...CODEX_RUN, "-s", "read-only", "-"]);
+  assert.equal(config.review.reads, "codex");
+});
+
+test("an agent set in config.js wins over the preset's", async () => {
+  await configure(() => Promise.resolve({ default: { cli: "codex", agent: ["codex", "--profile", "work"] } }));
+  assert.deepEqual(config.agent, ["codex", "--profile", "work"]);
+});
+
+test("a cli whose preset has no read-only mode gives readOnly false on review and triage", async () => {
+  await configure(() => Promise.resolve({ default: { cli: "agy" } }));
+  assert.equal(config.review.readOnly, false);
+  assert.equal(config.address.triage.readOnly, false);
+});
+
+test("a command of your own is not read-only and reads text unless it says otherwise", async () => {
+  await configure(() => Promise.resolve({ default: { review: { command: ["my-agent", "--print"] }, address: { triage: { command: ["my-agent"] }, fix: { command: ["my-agent"] } } } }));
+  assert.equal(config.review.readOnly, false);
+  assert.equal(config.review.reads, "text");
+  assert.equal(config.address.triage.readOnly, false);
+  assert.equal(config.address.triage.reads, "text");
+  assert.equal(config.address.fix.reads, "text");
+});
+
+test("a command of your own keeps the readOnly and reads it sets", async () => {
+  await configure(() => Promise.resolve({ default: { review: { command: ["claude", "-p"], reads: "claude", readOnly: true }, address: { triage: { command: ["claude", "-p"], reads: "claude", readOnly: true } } } }));
+  assert.equal(config.review.readOnly, true);
+  assert.equal(config.review.reads, "claude");
+  assert.equal(config.address.triage.readOnly, true);
+  assert.equal(config.address.triage.reads, "claude");
+});
+
+test("an unknown cli is refused with the six names and config stays as it was", async () => {
+  await configure(() => Promise.resolve({ default: { cli: "codex" } }));
+  const before = structuredClone(config);
+  assert.equal(await configure(() => Promise.resolve({ default: { cli: "cursor" } })), 'Unknown cli "cursor": one of claude, codex, opencode, copilot, agy, grok');
+  assert.deepEqual(config, before);
+});
+
+test("an unknown reads is refused", async () => {
+  assert.equal(await configure(() => Promise.resolve({ default: { address: { fix: { command: ["aider"], reads: "aider" } } } })), 'Unknown reads "aider": one of claude, codex, opencode, copilot, agy, grok, text');
+});
+
+test("every bundled prompt names the schema file and the out file", () => {
+  for (const prompt of [REVIEW_PROMPT, TRIAGE_PROMPT, FIX_PROMPT]) {
+    const filled = fill(prompt, { url: "https://example.com/pr/1", head: "c1", diff: "/runs/1/diff.patch", comments: "/runs/1/comments.json", plans: "/runs/1/plans.json", schemaFile: "/runs/1/schema.json", out: "/runs/1/out.json" });
+    assert.match(filled, /\/runs\/1\/schema\.json/);
+    assert.match(filled, /\/runs\/1\/out\.json/);
+  }
 });
 
 test("a repo is found in config.js whatever the case of its owner and name", () => {

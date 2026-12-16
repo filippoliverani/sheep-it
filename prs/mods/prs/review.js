@@ -1,5 +1,6 @@
 // The agent review's contract: the command it runs, the answer it reads back, and what the list says about a run.
 // Imports neither `herdr` nor `gpui-kit`, so its rules run under node.
+import { readOf, READS_BEFORE, writesSay, limitsSay } from "./agents.js";
 
 // Each `{name}` of `vars` becomes its value; other braces stay (a schema or a prompt has its own).
 // One argv element in, one out: a title or URL cannot split into more arguments.
@@ -69,14 +70,14 @@ function reviewOf(answer) {
 
 // A finished run's files (strings, or null when absent) read into the agent's answer, or the reason there is none.
 // `none` is the reason when the agent finished without an answer; each run kind names what it expected.
-export function answerOf({ code, stdout, stderr, out }, none = "The agent returned no review: no structured_output and no {out} file") {
-  const json = parsed(stdout);
-  const said = json && typeof json === "object" ? json : null;
-  const session = typeof said?.session_id === "string" ? said.session_id : null;
+// `meta` is the run's meta.json, which names its output format (`reads`).
+export function answerOf({ code, stdout, stderr, out, meta }, none = "The agent returned no review: none in its output and no {out} file") {
+  const reads = parsed(meta)?.reads ?? READS_BEFORE;
+  const { session, error, said, answer: given } = readOf(reads, stdout);
   const exit = String(code ?? "").trim();
-  if (exit !== "0") return { ok: false, reason: text(said?.result).trim() || lastLine(stderr) || `the agent exited with ${exit || "no code"}`, session };
-  if (said?.is_error) return { ok: false, reason: text(said.result).trim() || text(said.subtype) || "the agent reported an error", session };
-  const answer = said?.structured_output ?? parsed(out);
+  if (exit !== "0") return { ok: false, reason: error || said || lastLine(stderr) || `the agent exited with ${exit || "no code"}`, session };
+  if (error) return { ok: false, reason: error, session };
+  const answer = given ?? parsed(out);
   if (!answer) return { ok: false, reason: none, session };
   return { ok: true, answer, session };
 }
@@ -132,12 +133,41 @@ export const opens = (entry) => entry?.status === "running" || entry?.status ===
 // Same rule as `levelOf` in limits/mods/limits/usage.js; a change there needs this one too.
 const near = (l) => Math.round(l.percent * 10) / 10 >= 80 || (typeof l.severity === "string" && l.severity !== "normal");
 
-// The Claude limits near or past their cap in `limits.data`, with how old that look is; null when none or no data.
+// The limits of the CLI the command runs near or past their cap in `limits.data`, with how old that look is; null when none or no data.
 export function nearOf(limits, now) {
   const names = (limits?.limits ?? []).filter(near).map((l) => `${l.name} ${Math.round(l.percent)}%`);
   if (!names.length) return null;
   const at = limits.got ?? limits.at;
   return { names, age: at ? `${spanOf(now - at)} ago` : "age unknown" };
+}
+
+// The two runs started from the list: ⇧R an agent review, ⇧F an address review (its triage). `again` says what the
+// second key does after a question; after any other question it starts the run.
+export const STARTS = {
+  review: {
+    letter: "R", run: "review", starts: "starts the review", again: { "review-tree": "reviews anyway", "review-stop": "stops it" },
+    doing: () => "Reviewing",
+    redo: (n, number) => `Re-run the review of #${number}? ${n} ${n === 1 ? "draft is" : "drafts are"} set aside for it, to decide again; undecided findings and dropped drafts are not carried over`,
+  },
+  address: {
+    letter: "F", run: "triage", starts: "starts the triage", again: { "address-stop": "stops it", "address-aside": "re-runs the triage" },
+    doing: (entry) => (entry.kind === "fix" ? "Fixing" : "Triaging"),
+    redo: (n, number) => `Re-run the triage of #${number}? ${n} ${n === 1 ? "decision carries" : "decisions carry"} over, marked to check again`,
+  },
+};
+
+// What a start of `name` does next, one question at a time: stop the run already going, then confirm a re-run, a CLI
+// with no read-only mode, a CLI near its limits; else go. `ok` holds the questions already confirmed; `redo` counts what
+// a re-run sets aside or carries over. `cli` is the program the command runs, and `limits` that program's entry in
+// `limits.data`.
+export function startOf(name, { entry, ok = {}, redo = 0, number, now, readOnly, cli, limits }) {
+  const start = STARTS[name];
+  if (entry?.status === "running") return ok[`${name}-stop`] ? { stop: true } : { ask: `${name}-stop`, say: `${start.doing(entry)} #${number} · ${spanOf(now - entry.started)}. Stop it?` };
+  if (redo && !ok[`${name}-aside`]) return { ask: `${name}-aside`, say: start.redo(redo, number) };
+  if (!readOnly && !ok[`${name}-writes`]) return { ask: `${name}-writes`, say: writesSay(cli, start.run) };
+  const near = nearOf(limits, now);
+  if (near && !ok[name]) return { ask: name, say: limitsSay(cli, near) };
+  return { go: true };
 }
 
 // Ready reviews whose dialog has not been opened since they finished: they count on the Dock badge.

@@ -1,115 +1,10 @@
-// The endpoint is undocumented and can change without notice. The token stays inside `look`: never in what it returns.
-
-const ENDPOINT = "https://api.anthropic.com/api/oauth/usage";
-const KEYCHAIN = ["find-generic-password", "-s", "Claude Code-credentials", "-w"];
-const CREDENTIALS = 'cat "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/.credentials.json"';
-const WAIT = 20000;
-
-function tokenIn(stdout) {
-  try {
-    const token = JSON.parse(stdout)?.claudeAiOauth?.accessToken;
-    return typeof token === "string" && token ? token : null;
-  } catch {
-    return null;
-  }
-}
-
-async function tokenFrom(run) {
-  const read = async (command, args) => {
-    try {
-      const r = await run(command, args, { timeout: 10000 });
-      return r.code === 0 ? tokenIn(r.stdout) : null;
-    } catch {
-      return null;
-    }
-  };
-  return (await read("security", KEYCHAIN)) ?? (await read("sh", ["-c", CREDENTIALS]));
-}
+import { SOURCES } from "./sources.js";
 
 const words = (text) => String(text).replaceAll("_", " ");
-const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
-
-function nameOf(limit) {
-  switch (limit.kind) {
-    case "session": return "Session (5h)";
-    case "weekly_all": return "Weekly (all models)";
-    case "weekly_scoped": return `Weekly (${limit.scope?.model?.display_name ?? limit.scope?.surface ?? "scoped"})`;
-    default: return capital(words(limit.kind ?? "limit"));
-  }
-}
-
-// `resets_at` carries six fractional digits; not every runtime parses more than three.
-function whenOf(iso) {
-  if (typeof iso !== "string") return null;
-  const ms = Date.parse(iso.replace(/(\.\d{3})\d+/, "$1"));
-  return Number.isNaN(ms) ? null : ms;
-}
-
-function limitsOf(body) {
-  const shares = Array.isArray(body.weekly_scoped_shares) ? body.weekly_scoped_shares : [];
-  return body.limits.flatMap((limit, index) => {
-    const percent = limit?.percent_precise ?? limit?.percent;
-    if (typeof percent !== "number") return [];
-    const share = shares.find((s) => s?.limit_index === index);
-    return [{
-      kind: limit.kind,
-      name: nameOf(limit),
-      percent,
-      severity: limit.severity ?? null,
-      resetsAt: whenOf(limit.resets_at),
-      share: share ? { used: share.used_percent_of_weekly, allowance: share.allowance_percent_of_weekly } : null,
-    }];
-  });
-}
-
-const creditsOf = (extra) => (extra == null ? null : { on: Boolean(extra.is_enabled), reason: extra.disabled_reason ?? null });
-
-function failed(prev, at, kind, detail) {
-  return { limits: [], credits: null, got: null, ...prev, at, error: { kind, detail } };
-}
-
-function kindOf(status) {
-  if (status === 401 || status === 403) return "expired";
-  if (status === 429) return "rate";
-  if (status >= 500) return "down";
-  return "other";
-}
-
-export async function look(prev, { run, get, timeout, now = Date.now }) {
-  const at = now();
-  let token = null;
-  const fail = (kind, detail) => failed(prev, at, kind, token ? String(detail).replaceAll(token, "…") : String(detail));
-  try {
-    token = await tokenFrom(run);
-    if (!token) return fail("signed-out", "no token");
-    const headers = { Authorization: `Bearer ${token}`, "anthropic-beta": "oauth-2025-04-20" };
-    const res = await Promise.race([
-      get(ENDPOINT, { headers }).then((r) => ({ r }), (e) => ({ e })),
-      timeout(WAIT).then(() => null),
-    ]);
-    if (!res) return fail("down", `no answer in ${WAIT / 1000} s`);
-    if (res.e) return fail("offline", res.e?.message ?? res.e);
-    if (!res.r.ok) return fail(kindOf(res.r.status), `HTTP ${res.r.status}`);
-    const body = await res.r.json().catch(() => null);
-    if (!Array.isArray(body?.limits)) return fail("changed", "no limits list in the answer");
-    return { at, got: at, limits: limitsOf(body), credits: creditsOf(body.extra_usage), error: null };
-  } catch (e) {
-    return fail("other", e?.message ?? e);
-  }
-}
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const TAGS = { over: "limit reached", near: "near limit", normal: null };
-const PROBLEMS = {
-  "signed-out": ["Claude Code is not signed in on this machine.", "Run claude in a terminal and /login, then press r."],
-  expired: ["Claude Code's sign-in has expired.", "Start claude once so it renews it, then press r."],
-  rate: ["The usage endpoint is rate limited.", "Wait a few minutes, then press r."],
-  offline: ["No connection to api.anthropic.com.", "Check the network, then press r."],
-  down: ["The usage endpoint is not answering.", "Try again in a minute with r."],
-  changed: ["The usage endpoint answered in a shape this mod does not know.", "It is undocumented and may have changed. /usage in Claude Code still shows the limits."],
-};
-const QUIET = ["rate", "offline", "down"];
 
 const pad = (n) => String(n).padStart(2, "0");
 
@@ -162,10 +57,10 @@ function creditsLine(credits) {
   return credits.on ? "Usage credits: on" : `Usage credits: off (${words(credits.reason ?? "disabled")})`;
 }
 
-function problemOf(error) {
+function problemOf(error, problems) {
   if (!error) return null;
-  const [text, fix] = PROBLEMS[error.kind] ?? [error.detail, "Press r to try again."];
-  return { text, fix, detail: error.detail, quiet: QUIET.includes(error.kind) };
+  const [text, fix] = problems.table[error.kind] ?? [error.detail, "Press r to try again."];
+  return { text, fix, detail: error.detail, quiet: problems.quiet.includes(error.kind) };
 }
 
 function updatedOf(got, now) {
@@ -177,14 +72,14 @@ function updatedOf(got, now) {
   return `Updated ${Math.floor(minutes / 1440)} d ago`;
 }
 
-export function viewOf(data, now) {
+export function viewOf(data, now, problems = SOURCES.claude.problems) {
   if (!data) return { state: "loading", rows: [], credits: null, problem: null, updated: "" };
   const rows = (data.limits ?? []).map((limit, index) => rowOf(limit, index, now));
   return {
     state: rows.length ? "ready" : data.error ? "failed" : "empty",
     rows,
     credits: creditsLine(data.credits),
-    problem: problemOf(data.error),
+    problem: problemOf(data.error, problems),
     updated: updatedOf(data.got, now),
   };
 }
@@ -231,7 +126,19 @@ const DEMOS = {
   stale: (now) => ({ ...DEMOS.full(now), got: now - 12 * MINUTE, error: { kind: "offline", detail: "fetch failed" } }),
 };
 
+// The agents a demo lists, first opened first: the demos never read config.js.
+const DEMO_AGENTS = { tabs: ["claude", "codex"], none: ["opencode", "claude"] };
+
+export const demoAgents = (kind) => DEMO_AGENTS[kind] ?? ["claude"];
+
+// `limits.data` for a demo: one entry per agent name.
 export function demo(kind, now) {
   if (kind === "loading") return null;
-  return (DEMOS[kind] ?? DEMOS.full)(now);
+  if (kind === "tabs") {
+    return {
+      claude: DEMOS.full(now),
+      codex: { at: now, got: now, error: null, credits: null, limits: [limit("secondary", "5 hours", 86, now + 2 * HOUR), limit("primary", "30 days", 41, now + 18 * DAY)] },
+    };
+  }
+  return { claude: (DEMOS[kind] ?? DEMOS.full)(now) };
 }

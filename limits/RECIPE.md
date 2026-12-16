@@ -1,8 +1,8 @@
-# Claude limits
+# Agent limits
 
-A small dialog that shows how much of Claude's plan limits is used: each limit (the 5-hour session, the week across all models, the week for one model) with a bar, its percentage and when it resets, the share line under a per-model limit, and whether usage credits are on. It is what `/usage` in Claude Code shows, one key away, without starting an agent. Part of sheep-it, with Work, Pull requests and Worktrees.
+A small dialog that shows how much of your agents' plan limits is used, Claude Code's alone unless you list others: each limit (the 5-hour session, the week across all models, the week for one model) with a bar, its percentage and when it resets, the share line under a per-model limit, and whether usage credits are on. It is what `/usage` in Claude Code shows, one key away, without starting an agent. Part of sheep-it, with Work, Pull requests and Worktrees.
 
-![Claude limits](preview.png)
+![Agent limits](preview.png)
 
 ## What you see
 
@@ -31,23 +31,34 @@ All colours are the theme's.
 - `esc` closes. The key that opened it closes it too (`mod.open` on an open mod closes it).
 - The dialog takes the keyboard when it opens, and again 600ms later.
 
+### Other agents
+
+- `agents` in a git-ignored `mods/limits/config.js` (`config.example.js` beside it) lists the agents to show, by the names `prs`'s `cli` takes: `claude`, `codex`, `opencode`, `copilot`, `agy`, `grok`. Without a `config.js` it is `["claude"]` and the dialog is the one above. A broken `config.js`, or an empty list, shows a red problem with the reason, and the dialog runs on Claude alone.
+- With one agent the frame is the one above, titled `<label> limits`. With two or more the title is `Limits`, and under the header a tab strip names each agent in list order, 12px: the open one in the foreground colour, semibold, underlined 2px in the accent colour; the others dim. The first agent's tab opens. A click opens a tab; `tab` and `shift-tab` move to the next and previous, `1`–`9` open one by position; the footer gains `tab switch`. Opening a tab looks for it once its data is older than 10 seconds; `r` and `Try again` look for the open tab only.
+- An agent with no usage source (opencode, which has no plan of its own, or a name the mod does not know) shows `<label> publishes no plan usage this pane can read.` where the rows go, with where its limits are in dim when the mod knows, and no `r` hint.
+- Each agent's problems name its CLI and the command that signs it in.
+
 ## Built from
 
-- One mod, `mods/limits/`. `mod.json`: `"place": "none"`, `"title": "Claude limits"`, a dialog overlay 460 by 380, one palette entry "Claude limits: session and weekly usage" running `mod.open {name: "limits"}`.
-- `usage.js`: no imports, four exports, with its `node --test` test beside it.
-  - `look(prev, { run, get, timeout, now })` resolves to the next `limits.data` and never rejects. `run` has the shape of `herdr`'s `exec`, `get` of `fetch`. The token: `security find-generic-password -s "Claude Code-credentials" -w`, else `sh -c 'cat "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/.credentials.json"'`, then `.claudeAiOauth.accessToken` of the JSON. The request: `GET https://api.anthropic.com/api/oauth/usage` with `Authorization: Bearer <token>` and `anthropic-beta: oauth-2025-04-20`, raced against 20 seconds. Names: `session` is "Session (5h)", `weekly_all` "Weekly (all models)", `weekly_scoped` "Weekly (<scope.model.display_name, else scope.surface, else scoped>)", any other kind in words (`monthly_pool` is "Monthly pool"). The percentage is `percent_precise`, else `percent`. A share comes from the `weekly_scoped_shares` entry whose `limit_index` is the limit's index. A failure keeps `prev`'s limits and sets `error.kind`: `signed-out` (no token; the endpoint is not asked), `expired` (401, 403), `rate` (429), `offline` (the request could not be made), `down` (5xx or no answer in time), `changed` (no `limits` list), `other`. The token is cut out of every error detail.
+- One mod, `mods/limits/`. `mod.json`: `"place": "none"`, `"title": "Agent limits"`, a dialog overlay 460 by 380, one palette entry "Agent limits: session and weekly usage" running `mod.open {name: "limits"}`.
+- `usage.js`: imports only `sources.js`, with its `node --test` test beside it. Claude's `look` below lives in `sources.js` as `SOURCES.claude.look`.
+  - `look(prev, { run, get, timeout, now })` (in `sources.js`) resolves to the next entry of `limits.data` and never rejects. `run` has the shape of `herdr`'s `exec`, `get` of `fetch`. The token: `security find-generic-password -s "Claude Code-credentials" -w`, else `sh -c 'cat "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/.credentials.json"'`, then `.claudeAiOauth.accessToken` of the JSON. The request: `GET https://api.anthropic.com/api/oauth/usage` with `Authorization: Bearer <token>` and `anthropic-beta: oauth-2025-04-20`, raced against 20 seconds. Names: `session` is "Session (5h)", `weekly_all` "Weekly (all models)", `weekly_scoped` "Weekly (<scope.model.display_name, else scope.surface, else scoped>)", any other kind in words (`monthly_pool` is "Monthly pool"). The percentage is `percent_precise`, else `percent`. A share comes from the `weekly_scoped_shares` entry whose `limit_index` is the limit's index. A failure keeps `prev`'s limits and sets `error.kind`: `signed-out` (no token; the endpoint is not asked), `expired` (401, 403), `rate` (429), `offline` (the request could not be made), `down` (5xx or no answer in time), `changed` (no `limits` list), `other`. The token is cut out of every error detail.
   - `viewOf(data, now)` returns every string the dialog draws: `state` (`loading`, `ready`, `empty`, `failed`), the rows, the credits line, the problem and the `Updated …` text. Day and month names come from two arrays, not `Intl`.
   - `due(data, now)`: whether an open should look.
-  - `demo(kind, now)`: built-in data for previews and checks. Kinds `full` (also `true`), `near`, `long` (six limits, the longest strings), `empty`, `failed`, `stale` (the full rows, 12 minutes old, no connection) and `loading` (no data).
+  - `demo(kind, now)`: built-in `limits.data` for previews and checks, keyed by agent name. Kinds `full` (also `true`), `near`, `long` (six limits, the longest strings), `empty`, `failed`, `stale` (the full rows, 12 minutes old, no connection) and `loading` (no data), each for `claude` alone; `tabs` (Claude's full rows and Codex's, one near) and `none` (opencode first, with no source, then Claude). `demoAgents(kind)` is the list a demo shows; demos never read `config.js`.
+  - `viewOf` takes the open agent's `problems` from its source (Claude's by default).
+- `sources.js`: one usage source per agent name, pure, with its `node --test` test: `SOURCES[name] = { look(prev, { run, get, timeout, now }), problems: { table, quiet } }`. `claude` is the `look` above; `codex` pipes `initialize`, `initialized` and `account/rateLimits/read` into `codex app-server` and holds stdin open 5 s (it stops when stdin closes), one row per window (`primary`, `secondary`), named by its length (`5 hours`, `Weekly`, `30 days`); `copilot` runs `gh api /copilot_internal/user`, one row per quota that is not unlimited (`Premium requests`: 100 minus `percent_remaining`, resetting at `quota_reset_date_utc`); `agy` runs `agy usage --json`, one row per bucket of each group (1 minus `remaining_fraction`); `grok` runs `grok usage --json`, one row (`Weekly (Free)`). Their CLIs read their own sign-in. Shapes and failures: `memory/context/agent-cli-facts.md` (2026-12-16). `labelOf(name)` is the name its tab shows, `noneOf(name)` the answer for a name with no source; the labels are a copy of `prs`'s preset names (a mod cannot import another's files).
+- `settings.js`: `config.agents` (default `["claude"]`), `configure()` loading `config.js` with a dynamic `import()` in `init`; a missing file is the defaults.
 - `main.js`: the view. Props `{ demo: "<kind>" }` draws that demo and calls nothing; `herdr-app check` draws `stale`. It maps the view's strings to elements and holds no rule of its own.
 - `herdr` functions: `exec`, `props`, `shared`, `setShared`, `closeOverlay`, `theme`, `checking`. The app's `fetch`. From `gpui-base`: `v_flex`, `h_flex`, `Progress`, `ProgressTrack`, `ProgressIndicator`. The spinner is Herdr's `mods/workspace-chrome/spinner.svg`.
-- Shared state: `limits.data`, `{ at, got, limits: [{ kind, name, percent, severity, resetsAt, share }], credits: { on, reason } | null, error: { kind, detail } | null }`, written only by `look()` in `main.js`. Percentages and times only.
-- Programs: `security` (macOS) or `sh` and `cat`. Claude Code signed in on this machine.
+- Shared state: `limits.data`, keyed by agent name, each `{ at, got, limits: [{ kind, name, percent, severity, resetsAt, share }], credits: { on, reason } | null, error: { kind, detail } | null }`, written only by `look()` in `main.js`, which replaces the open agent's entry and keeps the others (those of agents no longer listed too). Percentages and times only. `prs` reads the entry of the CLI a run uses: the names are the contract between the two mods. A flat object from before agents were listed has no agent's key, so it reads as no data until the next look.
+- Programs: `security` (macOS) or `sh` and `cat`. Claude Code signed in on this machine; for the other agents listed, `codex`, `gh`, `agy` or `grok`, signed in.
 - `keys.json`: `cmd-u` opens and closes the dialog. That is a macOS key: on Linux, or where `cmd-u` is already taken, pick another key when merging it.
 
 ## Watch out
 
-- The mod reads Claude Code's OAuth token (macOS Keychain item "Claude Code-credentials", else `~/.claude/.credentials.json`) and sends it to `api.anthropic.com` only. It stays inside `look`: it is never written to shared state, which Herdr saves to `shared.json`, nor to a toast or an error text.
+- The mod reads Claude Code's OAuth token (macOS Keychain item "Claude Code-credentials", else `~/.claude/.credentials.json`) and sends it to `api.anthropic.com` only. It stays inside `look`: it is never written to shared state, which Herdr saves to `shared.json`, nor to a toast or an error text. Every source's credential stays inside that source's `look`; the other sources never hold one, as their CLIs read their own.
+- The other agents' sources are undocumented too (Codex's app-server method, GitHub's `copilot_internal` endpoint, `agy usage`, `grok usage`), each seen once on 2026-12-16. A changed answer says so and names where the CLI still shows its limits. Copilot's session and weekly bars in its `/usage` have no source found; only the premium quota shows.
 - The endpoint is undocumented and can change or close without notice. A changed answer says so and points at `/usage` in Claude Code.
 - The token expires; Claude Code renews it when it runs. After hours without Claude Code the dialog says the sign-in expired and keeps the last rows.
 - Herdr's `exec` read the Keychain without a permission prompt on the Mac it was built on. The credentials-file path was never run on Linux.
@@ -64,3 +75,4 @@ All colours are the theme's.
 - With `{ demo: "long" }`, the long model name ends in `…` and the body scrolls while the header and footer stay.
 - Opened on a signed-in Mac, the percentages match `/usage` in Claude Code in the same minute.
 - With Claude Code signed out, the dialog says to run `claude` and `/login`, and no request is sent.
+- With `{ demo: "tabs" }`, the title is `Limits` and the strip reads `Claude  Codex`, Claude underlined; with `{ demo: "none" }`, the opencode tab says it publishes no plan usage, with no `r` hint.

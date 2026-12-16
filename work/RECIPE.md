@@ -1,6 +1,6 @@
 # Work
 
-A switcher for everything you are working on: tickets from your issue tracker, their pull requests, the git worktrees on their branches and the spaces open on them, joined into one list. Type to filter, press Enter to go there. A ticket nobody started opens a new space with an agent already on it. Part of sheep-it, with Pull requests, Worktrees and Claude limits.
+A switcher for everything you are working on: tickets from your issue tracker, their pull requests, the git worktrees on their branches and the spaces open on them, joined into one list. Type to filter, press Enter to go there. A ticket nobody started opens a new space with an agent already on it. Part of sheep-it, with Pull requests, Worktrees and Agent limits.
 
 ![Work](preview.png)
 

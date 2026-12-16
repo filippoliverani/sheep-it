@@ -12,8 +12,14 @@ export default {
       docs: null } },
     { name: "Internal", owner: "example-team", merge: "merge", repos: { playbook: null } },
   ],
-  // Handing a PR off: this agent, in the PR's worktree.
-  agent: ["claude"],
+  // The agent CLI the hand-off and the headless runs below use: "claude" (Claude Code, the default), "codex",
+  // "opencode", "copilot", "agy" (Antigravity) or "grok". Each is a preset of commands, resume and output format.
+  // Every preset but "agy" makes the review and triage read-only with that CLI's own flag; "agy" and a command of your own
+  // without one have `readOnly: false`, and then each run asks for a second key first.
+  cli: "claude",
+  // Handing a PR off: this agent, in the PR's worktree. Leave it out to use the CLI `cli` names.
+  // The `/review` and `/fixup` tasks are Claude Code slash commands: with another CLI, write them as plain text.
+  // agent: ["claude"],
   // The agent's first message, by what the PR needs. `{url}` is the PR's URL.
   tasks: {
     review: "/review",
@@ -21,33 +27,32 @@ export default {
     ci: "/fixup CI fails on {url}: find the failing job and fix it",
   },
   // Agent review (⇧R): a headless agent reviews the PR in its worktree and answers in review.schema.json.
-  // Leave `review` out to use the bundled prompt and `claude -p`. Each part of `command` is one argument:
-  // `{schema}` is the schema as JSON, `{url}` the PR's URL, `{out}` a file an agent that cannot print
-  // structured output writes its JSON to. The prompt goes to the command on stdin; it also knows `{head}`
-  // and `{diff}`, the diff saved at `{head}` when the run started (a fresh `gh pr diff` may be newer).
-  // `resume` (t in the review) opens the agent's session again; `{session}` is its id.
+  // Leave `review` out to use the bundled prompt and the preset's command. Each part of `command` is one argument:
+  // `{schema}` is the schema as JSON, `{schemaFile}` a file holding it, `{url}` the PR's URL, `{out}` a file an agent
+  // that cannot print structured output writes its JSON to, `{prompt}` the prompt for a CLI that ignores stdin.
+  // The prompt goes to the command on stdin; it also knows `{head}`, `{schemaFile}`, `{out}` and `{diff}`, the diff
+  // saved at `{head}` when the run started (a fresh `gh pr diff` may be newer).
+  // A command of your own overrides the preset for that run kind: `reads` names its output format (a preset's
+  // name, or "text" for any other CLI, which then answers through `{out}`), and `readOnly: true` says your
+  // command is read-only. `resume` (t in the review) opens the agent's session again; `{session}` is its id.
   review: {
     prompt: "Review {url} and answer in the schema you are given.",
-    command: ["claude", "-p", "--model", "opus", "--output-format", "json", "--json-schema", "{schema}"],
-    resume: ["claude", "--resume", "{session}"],
+    // command: ["my-agent", "--print"],
+    // reads: "text",
+    // readOnly: false,
+    // resume: ["my-agent", "--resume", "{session}"],
   },
   // Address review (⇧F, on your own PR): a headless triage checks each comment others left and drafts a reply
   // and a fix plan; you decide, then one headless fix run commits the fixes without pushing, and Submit pushes and posts.
-  // Leave `address` out to use the bundled prompts. The triage prompt knows `{url} {head} {diff} {comments} {out}`,
-  // the fix prompt `{url} {head} {plans} {out}`; the commands know `{schema} {url} {out}`, as for `review`.
-  // The triage gets only Read, Grep and Glob, since the comments it reads come from anyone who can comment.
-  // The fix run edits, runs your tests and commits: your Claude settings must allow `git` and your test command,
-  // since a headless run is denied anything that would ask. `resume` (t) opens a run's session; `{session}` is its id.
+  // Leave `address` out to use the bundled prompts. The triage prompt knows `{url} {head} {diff} {comments} {schemaFile} {out}`,
+  // the fix prompt `{url} {head} {plans} {schemaFile} {out}`; the commands know the same placeholders as for `review`.
+  // The triage runs read-only, since the comments it reads come from anyone who can comment.
+  // The fix run edits, runs your tests and commits: the fix run's CLI must allow `git` and your test command
+  // without asking, since a headless run is denied anything that would ask. Codex's sandbox keeps `.git`
+  // read-only, so a Codex fix run runs without it (`-s danger-full-access`) and can write anywhere you can. `resume` (t) opens a run's session; `{session}` is its id.
   address: {
-    triage: {
-      prompt: "Check each comment in {comments} against the code and answer in the schema you are given.",
-      command: ["claude", "-p", "--model", "opus", "--output-format", "json", "--json-schema", "{schema}", "--tools", "Read,Grep,Glob", "--allowedTools", "Read,Grep,Glob"],
-    },
-    fix: {
-      prompt: "Apply each plan in {plans} test-first, fold the fixes into their commits, never push, and answer in the schema you are given.",
-      command: ["claude", "-p", "--model", "opus", "--output-format", "json", "--json-schema", "{schema}"],
-    },
-    resume: ["claude", "--resume", "{session}"],
+    triage: { prompt: "Check each comment in {comments} against the code and answer in the schema you are given." },
+    fix: { prompt: "Apply each plan in {plans} test-first, fold the fixes into their commits, never push, and answer in the schema you are given." },
   },
   // ⏎ on a finding opens its file in this editor, in the PR's worktree. `{path}` is absolute.
   // Leave it out (null) and ⏎ says how to set it.

@@ -28,8 +28,8 @@ export async function launch({ dir, worktree, prompt, inputs, meta, argv }) {
 }
 
 export async function runFiles(dir) {
-  const [code, stdout, stderr, answer] = await Promise.all(["code", "stdout.json", "stderr.txt", "out.json"].map((f) => readTextFile(`${dir}/${f}`)));
-  return { code, stdout, stderr, out: answer };
+  const [code, stdout, stderr, answer, meta] = await Promise.all(["code", "stdout.json", "stderr.txt", "out.json", "meta.json"].map((f) => readTextFile(`${dir}/${f}`)));
+  return { code, stdout, stderr, out: answer, meta };
 }
 
 // Whether the run in `dir` still runs as `pid`: a pid another process took since is not that run.

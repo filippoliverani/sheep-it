@@ -17,8 +17,15 @@ function rowLines(row) {
   ];
 }
 
-export function lines(view, cells) {
+// `tabs`, with two or more agents listed: their `labels`, the `open` one's index, and `none`, the open agent's
+// answer when it has no usage source (`noneOf` in the mod's sources.js), drawn instead of rows.
+export function lines(view, cells, tabs = null) {
   const out = [];
+  if (tabs?.labels.length > 1) out.push(tabs.labels.map((label, i) => (i === tabs.open ? bold(label) : dim(label))).join("   "), "");
+  if (tabs?.none) {
+    out.push(tabs.none.text, ...(tabs.none.fix ? [dim(`  ${tabs.none.fix}`)] : []));
+    return out.map((line) => cut(line, cells));
+  }
   if (view.problem) {
     const mark = view.problem.quiet ? fg("yellow")("!") : fg("red")("!");
     out.push(`${mark} ${view.problem.text}`, dim(`  ${view.problem.fix}`), "");

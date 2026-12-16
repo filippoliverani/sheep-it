@@ -31,7 +31,8 @@ export default {
   // Local checkouts. A pull request of a repo not listed opens in the browser.
   // A ticket nobody started asks which one to start in when there are several.
   repos: ["/path/to/app", "/path/to/infra", "/path/to/playbook"],
-  // Starting a ticket: this agent, in a new space on the repo, with this first message.
+  // Starting a ticket: this agent, in a new space on the repo, with this first message. Any agent CLI's argv works
+  // (["codex"], ["opencode"]); `/start` is a Claude Code slash command: with another CLI, write the message as plain text.
   agent: ["claude"],
   startTask: "/start {key}",
   // How often an open copy looks again, while the window is visible.
