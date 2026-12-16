@@ -31,5 +31,5 @@ Herdr binds plugin keys in its `config.toml`:
 key = "prefix+u"
 type = "plugin_action"
 command = "sheep-it.limits.show"
-description = "Claude plan limits"
+description = "Agent limits"
 ```

@@ -11,13 +11,13 @@ Four packages in Herdr's sharing format. Each has its mods under `mods/`, a `REC
 | Package | Mods | What it does |
 |---|---|---|
 | [`work/`](work/RECIPE.md) | `work` | Tickets from your issue tracker, pull requests, worktrees and spaces in one list. Starts a ticket in a new worktree with an agent. |
-| [`prs/`](prs/RECIPE.md) | `prs` | Pull requests split into "Needs me" and "Waiting on others", with review threads, reply, resolve, approve and merge. Archive one and it stays out of the list until something changes on it. `⇧R` runs an agent review in its worktree in the background and shows it while it runs. You keep, edit or drop its draft comments and post one review. `⇧F` on your own pull request answers your reviewers. An agent checks each comment, you pick fix, reply or skip, another agent folds the fixes into their commits and runs the tests, and one Submit pushes, replies and asks for a new review. A status-row copy polls and posts alerts. |
+| [`prs/`](prs/RECIPE.md) | `prs` | Pull requests split into "Needs me" and "Waiting on others", with review threads, reply, resolve, approve, merge and archive. `⇧R` has an agent review a pull request in the background, and you pick which of its comments to post. `⇧F` on your own pull request has an agent check your reviewers' comments, and another fix the ones you pick before one Submit pushes and replies. A status-row copy keeps count and posts alerts. |
 | [`worktrees/`](worktrees/RECIPE.md) | `worktree-support`, `worktree-actions`, `worktree-new`, `worktree-tabs`, `worktree-new-menu`, `worktree-chrome` | Worktrees made by worktrunk as spaces: a sidebar that lists them under their repo, a menu, and a New worktree dialog. |
 | [`limits/`](limits/RECIPE.md) | `limits` | Plan limits of Claude Code, and of the other agents you list, on one key: each limit with a bar, its percentage and reset time, and whether usage credits are on, one tab per agent. |
 
 | `work` | `prs` | `worktrees` | `limits` |
 |---|---|---|---|
-| ![The work dialog: tickets with their pull requests and worktrees](work/preview.png) | ![The prs dialog: pull requests that need me, with review threads](prs/preview.png) | ![The worktree-support sidebar: worktrees under their repo](worktrees/preview.png) | ![The limits dialog: a near and two reached limits with their bars](limits/preview.png) |
+| ![The work dialog: tickets with their pull requests and worktrees](work/preview.png) | ![The prs dialog: pull requests that need me, with review threads](prs/preview.png) | ![The worktree-support sidebar: worktrees under their repo](worktrees/preview.png) | ![The limits dialog: Claude's session and weekly limits with their bars, and a tab for Codex](limits/preview.png) |
 
 `plugins/` holds the same tools for Herdr the terminal multiplexer (not the desktop app), as plugins that run the mods' own files and use fzf for their lists:
 
@@ -32,12 +32,12 @@ Each package works alone. Together, `worktrees` shows ticket keys from `work`, a
 
 ## Requirements
 
-- Herdr desktop app (built on 0.1.18, earlier versions are untested), and Herdr 0.9.5 or later for the plugins
+- Herdr desktop app (built on 0.1.21, earlier versions are untested), and Herdr 0.9.5 or later for the plugins
 - `git`, [`gh`](https://cli.github.com) (logged in) and `wt` (worktrunk)
 - Optional: `acli` (the Atlassian CLI, logged in), only for the Jira tracker in the `work` mod. The Linear tracker needs a personal API key and no program
 - For the plugins: `node` 22.15 or later and `fzf` 0.59 or later
 - `node` also runs the tests
-- An agent CLI signed in (Claude Code by default; `cli` in `prs` picks one of six presets: Claude Code, Codex, opencode, GitHub Copilot, Antigravity, Grok) for the agent and address reviews, and Claude Code, or the CLIs of the agents you list, for `limits`
+- An agent CLI signed in for the agent and address reviews: Claude Code by default, or Codex, opencode, GitHub Copilot, Antigravity or Grok through `cli` in `prs`. `limits` needs Claude Code, or the CLIs of the agents you list
 
 The mods run programs and reach the network: they call `git`, `gh`, `wt` and `acli` on your machine, open links in your browser, `work` calls Linear's API when the Linear tracker is configured, and `limits` reads Claude Code's sign-in token (from the macOS Keychain, else `~/.claude/.credentials.json`) and sends it to `api.anthropic.com` only. For the other agents you list, `limits` asks each one's CLI, which uses its own sign-in: `codex app-server` (OpenAI), `gh api /copilot_internal/user` (GitHub), `agy usage --json` (Google) and `grok usage --json`. Replying, resolving, approving, merging and moving a ticket write to GitHub and your issue tracker. The address review's Submit force-pushes your branch, posts replies and a comment, and asks for reviews, each only after a second key. Its triage agent reads comments anyone can write, so it runs read-only where the CLI has a read-only mode (every bundled preset but Antigravity's), else only after a second key.
 
@@ -80,11 +80,11 @@ In `work`, `trackers` lists where tickets come from and `repos` the local checko
 
 Projects are not configured. The list shows the Jira projects and Linear teams of your open assigned tickets, discovered from the trackers.
 
-In `prs`, `projects` lists the repos to look at, each with its local checkout or `null`. A pull request of a repo with no checkout opens in the browser, and it gets no worktree and no agent review (`⇧R`). The agent review needs no settings: it runs Claude Code (`claude -p`) with the bundled prompt, and `cli` picks another agent CLI's preset (`codex`, `opencode`, `copilot`, `agy`, `grok`). The address review (`⇧F`) needs none either, and an optional `address` block overrides its prompts and commands. Its fix run edits files and runs your tests under your CLI's permissions (for Claude Code, your default mode), so check they allow both (the recipe has the details); a Codex fix run cannot commit. Set `editor` to open a finding's file from the review.
+In `prs`, `projects` lists the repos to look at, each with its local checkout or `null`. A pull request of a repo with no checkout opens in the browser, and it gets no worktree and no agent review (`⇧R`). The agent review needs no settings: it runs Claude Code (`claude -p`) with the bundled prompt, and `cli` picks another agent CLI's preset (`codex`, `opencode`, `copilot`, `agy`, `grok`). The address review (`⇧F`) needs none either, and an optional `address` block overrides its prompts and commands. Its fix run edits files and runs your tests under your CLI's permissions (for Claude Code, your default mode), so check they allow both (the recipe has the details). A Codex fix run cannot commit. Set `editor` to open a finding's file from the review.
 
 The `work` and `prs` plugins each read a `config.js` in their mod's format, from the plugin's config directory (`herdr plugin config-dir sheep-it.work` or `sheep-it.prs` prints it). Copy the plugin's `config.example.js` there, or link the mod's `config.js` there so the mod and the plugin read one file. Each plugin's README has the commands, its keys and its sidebar tokens.
 
-`limits` needs no `config.js`: without one it shows Claude alone. To show other agents, copy `limits/config.example.js` to `limits/config.js` and list them in `agents` (the names `cli` takes in `prs`; the first opens first). The `limits` plugin reads the same file from `herdr plugin config-dir sheep-it.limits`.
+`limits` needs no `config.js`: without one it shows Claude alone. To show other agents, copy `limits/config.example.js` to `limits/config.js` and list them in `agents` (the names `cli` takes in `prs`, the first opens first). The `limits` plugin reads the same file from `herdr plugin config-dir sheep-it.limits`.
 
 The mods only show up where a layout or a key puts them. Each `RECIPE.md` says which layout blocks its package expects.
 
