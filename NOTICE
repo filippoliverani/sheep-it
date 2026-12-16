@@ -25,7 +25,7 @@ License, Version 2.0:
   run time: it subclasses a copy of the installed file, which is not part of
   this repository, and changes what "New worktree…" opens.
 - worktrees/mods/worktree-chrome/main.js is a modified copy of Herdr's
-  `workspace-chrome` mod (version 0.1.18). Change: the sidebar header shows
+  `workspace-chrome` mod (version 0.1.21). Change: the sidebar header shows
   this mod's `sheep.png` and the name "Sheep-it" in place of Herdr's logo and
   name.
 - worktrees/mods/worktree-actions/main.js follows the structure of Herdr's
