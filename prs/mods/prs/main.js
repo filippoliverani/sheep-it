@@ -1156,7 +1156,7 @@ export default class Prs extends View {
     const handoff = item && checkoutOf(item) && handoffOf(item);
     const listed = !this.alone;
     const agent = item && this.entryOf(item.url);
-    const review = opens(agent) ? "open review" : !(this.demo || checkoutOf(item)) ? null
+    const review = opens(agent) ? "open review" : !(item && (this.demo || checkoutOf(item))) ? null
       : agent?.status === "failed" ? "retry review" : "agent review";
     const addressed = item && this.addressEntryOf(item.url);
     const address = !(item && canAddress(item, addressed) && (this.demo || checkoutOf(item))) ? null
