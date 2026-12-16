@@ -14,7 +14,7 @@ import { shift } from "./keys.js";
 const VERDICT = { confirmed: ["confirmed", "muted"], refuted: ["refuted", "muted"], unproven: ["unproven", "ansi3"], none: ["nothing to check", "dim"] };
 const HUNK_LINES = 8;
 
-const placeOf = (d) => (d.comment.kind === "thread" ? `${elide(d.comment.path ?? "")}${d.comment.line ? `:${d.comment.line}` : ""}` : d.comment.kind === "review" ? `${d.comment.author}'s review` : d.comment.author);
+export const placeOf = (d) => (d.comment.kind === "thread" ? `${elide(d.comment.path ?? "")}${d.comment.line ? `:${d.comment.line}` : ""}` : d.comment.kind === "review" ? `${d.comment.author}'s review` : d.comment.author);
 
 export class AddressPanes {
   constructor(dialog, host) {
@@ -59,6 +59,11 @@ export class AddressPanes {
 
   textAction(id, label, color, t, onClick) {
     return div().id(id).flex_none().cursor_pointer().text_color(color).on_click((_e, cx) => { onClick(cx); cx.notify(); }).child(label);
+  }
+
+  editActions(t) {
+    const d = this.dialog;
+    return this.host.editActions(t, `ad-${d.editing.id}-${d.editing.field}`, d.discarding, () => d.saveEdit(), () => d.cancelEdit());
   }
 
   editor(t) {
@@ -153,7 +158,7 @@ export class AddressPanes {
     const done = stage === "submitted";
     const where = skipped ? "not posted" : d.comment.kind === "thread" ? "in the thread" : "in the one conversation comment, under a quote";
     const edited = d.reply !== d.proposed.reply;
-    const actions = editing || skipped ? [] : [
+    const actions = editing ? this.editActions(t) : skipped ? [] : [
       can.includes("reply") && this.textAction(`ad-${r.id}-edit`, "Edit", t.accent, t, () => this.dialog.act(r, "reply")),
       can.includes("proposed") && this.textAction(`ad-${r.id}-proposed`, "Use proposal", t.accent, t, () => this.dialog.act(r, "proposed")),
     ].filter(Boolean);
@@ -171,7 +176,7 @@ export class AddressPanes {
     const d = r.decision;
     const editing = this.dialog.editing?.id === r.id && this.dialog.editing.field === "plan";
     const started = STARTED.includes(stage);
-    const actions = editing || started || !this.dialog.allowed(r).includes("plan") ? [] : [this.textAction(`ad-${r.id}-plan`, "Edit", t.accent, t, () => this.dialog.act(r, "plan"))];
+    const actions = editing ? this.editActions(t) : started || !this.dialog.allowed(r).includes("plan") ? [] : [this.textAction(`ad-${r.id}-plan`, "Edit", t.accent, t, () => this.dialog.act(r, "plan"))];
     const text = String(d.plan ?? "").trim();
     const body = editing ? this.editor(t) : v_flex().px(12).py(10).gap(10)
       .child(text ? h.prose(`ad-plan-${r.id}`, d.plan, t) : div().text_color(t.ansi3).child("No plan yet: p writes one. Fixes cannot run without it."))

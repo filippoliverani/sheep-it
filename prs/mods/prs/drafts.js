@@ -72,6 +72,10 @@ export function decided(entry, id, action, text = "") {
   return { ...entry, drafts };
 }
 
+// Whether leaving an open edit any way but a discard (another row, a reload, the dialog closing) saves its text:
+// only when the person changed it and left something. An unchanged text changes nothing, and only ⌘⏎ drops a draft.
+export const keptOnLeave = (opened, value) => value !== opened && Boolean(value.trim());
+
 // Every draft with its state, place and text: each finding (undecided when the person said nothing),
 // each pointer the person wrote a comment on, and each draft set aside from an earlier run.
 export function draftsOf(review, entry, lines) {

@@ -5,7 +5,7 @@ import { v_flex, h_flex, ScrollHandle, TextareaState, Textarea } from "gpui-base
 import { shared, setShared, notify, run, spaces, panes, exec, readTextFile } from "herdr";
 import { config } from "./settings.js";
 import { fill, resultOf, spanOf, plural, DEMO_REVIEW, DEMO_FILES, DEMO_REVIEWS } from "./review.js";
-import { linesOf, hunkAt, outlineOf, tally, startAt, elide, decided, draftsOf, posts, carriedOf, bodyLineOf, payloadOf, entryFor, DEMO_PATCH } from "./drafts.js";
+import { linesOf, hunkAt, outlineOf, tally, startAt, elide, decided, keptOnLeave, draftsOf, posts, carriedOf, bodyLineOf, payloadOf, entryFor, DEMO_PATCH } from "./drafts.js";
 import { runFiles, postReview, commitsSince } from "./runs.js";
 import { hunkRows, langOf } from "./code.js";
 import { spaceAt, DEMO } from "./data.js";
@@ -46,6 +46,7 @@ export class Review {
     this.error = null;
     this.at = "overview";
     this.editing = null;
+    this.discarding = false;
     this.posting = false;
     this.files = {};
     this.since = null;
@@ -90,12 +91,13 @@ export class Review {
     cx.notify();
   }
 
+  // An open edit is saved first, before `prs.drafts` is read: a new run then sets it aside with the other drafts.
   async load() {
+    this.leaveEdit();
     this.error = null;
     const entry = shared("prs.reviews")?.[this.url];
     if (!entry) throw new Error("This pull request has no agent review.");
     if (entry.status !== "ready") {
-      if (this.editing) this.stopEdit();
       this.entry = entry;
       this.review = null;
       this.posting = false;
@@ -143,7 +145,7 @@ export class Review {
   }
 
   close() {
-    this.editing?.state.release();
+    this.leaveEdit({ focus: false });
   }
 
   save() {
@@ -166,11 +168,12 @@ export class Review {
   }
 
   pick(id) {
-    if (this.editing) this.stopEdit();
+    const saved = this.leaveEdit();
     this.at = id;
     this.posting = false;
     const at = this.rows().findIndex((r) => r.id === id);
     if (at >= 0) this.outlineScroll.scroll_to_item(at);
+    if (saved) this.host.note = saved;
   }
 
   move(by) {
@@ -211,28 +214,61 @@ export class Review {
     return this.mine.drafts[r.id]?.text ?? r.finding?.comment ?? "";
   }
 
+  // Refused while a run loads: `load()` replaces the drafts the edit would be saved into.
   edit(id, text) {
+    if (this.loading) return;
+    this.leaveEdit();
+    this.host.note = null;
+    this.posting = false;
     const state = TextareaState.new({ placeholder: id === "body" ? "Review body…" : "Comment…", rows: 6 });
+    state.set_auto_grow(6, 16);
     state.set_value(text);
     state.on("submit", (e, cx) => { if (e?.secondary) { this.saveEdit(); cx.notify(); } });
     state.focus();
-    this.editing = { id, state };
+    this.editing = { id, state, opened: text };
   }
 
+  // ⌘⏎ or Save: the text as it stands; an empty one drops the draft.
   saveEdit() {
     if (!this.editing) return;
     const { id, state } = this.editing;
     const value = state.value();
-    this.mine = id === "body" ? { ...this.mine, body: value } : decided(this.mine, id, "edit", value);
     this.stopEdit();
+    this.commit(id, value);
+  }
+
+  commit(id, value) {
+    this.mine = id === "body" ? { ...this.mine, body: value } : decided(this.mine, id, "edit", value);
     this.save();
     if (this.demo) this.host.note = "Demo drafts are not kept";
   }
 
-  stopEdit() {
+  // Every way out of an edit but a discard: a changed text is saved, anything else changes nothing.
+  // Returns the footer line that says where the text went, or null.
+  leaveEdit({ focus = true } = {}) {
+    if (!this.editing) return null;
+    const { id, state, opened } = this.editing;
+    const value = state.value();
+    this.stopEdit(focus);
+    if (!keptOnLeave(opened, value)) return null;
+    this.commit(id, value);
+    if (this.demo) return "Demo drafts are not kept";
+    const at = id === "body" ? null : this.placeOf(this.rows().find((r) => r.id === id) ?? {});
+    return at ? `Edit saved on ${elide(at.path)}:${at.line}` : id === "body" ? "Review body saved" : "Edit saved";
+  }
+
+  // esc or Cancel: an unchanged text closes at once, a changed one asks once more.
+  cancelEdit() {
+    if (this.discarding || this.editing.state.value() === this.editing.opened) return this.stopEdit();
+    this.discarding = true;
+    this.editing.state.focus();
+  }
+
+  stopEdit(focus = true) {
     this.editing?.state.release();
     this.editing = null;
-    this.host.handle.focus();
+    this.discarding = false;
+    if (focus) this.host.handle.focus();
   }
 
   choose(verdict) {
@@ -280,6 +316,7 @@ export class Review {
   // The first ⏎ on Submit asks; the second posts.
   firstPost() {
     if (this.mine.posted) return;
+    this.leaveEdit();
     if (this.demo) return (this.host.note = "Demo reviews send nothing to GitHub");
     const got = payloadOf(this.payloadArgs());
     if (got.error) return (this.host.note = got.error);
@@ -293,6 +330,7 @@ export class Review {
   post(cx) {
     const host = this.host;
     if (host.busy || this.mine.posted) return;
+    this.leaveEdit();
     const got = payloadOf(this.payloadArgs());
     if (got.error) return (host.note = got.error);
     host.busy = `Posting review on #${this.item.number}…`;
@@ -323,9 +361,13 @@ export class Review {
     const k = e.keystroke;
     const handled = () => { cx.stop_propagation(); cx.notify(); };
     if (this.editing) {
-      if (k === "escape") this.stopEdit();
+      host.note = null;
+      if (k === "escape") this.cancelEdit();
       else if (k === "cmd-enter" || k === "ctrl-enter") this.saveEdit();
-      else return;
+      else {
+        this.discarding = false;
+        return cx.notify();
+      }
       return handled();
     }
     host.note = null;
@@ -379,9 +421,15 @@ export class Review {
 
   footer(t, keys) {
     const host = this.host;
+    const save = `${mac() ? "⌘" : "Ctrl+"}⏎`;
     const said = host.busy ?? host.note ?? host.confirm?.say ?? (this.posting ? this.confirmText() : null)
-      ?? (this.editing ? `${mac() ? "⌘" : "Ctrl+"}⏎ save  ·  esc cancel` : null);
-    return host.keyFooter(t, said === null ? null : { text: said, warn: this.posting }, keys);
+      ?? (this.discarding ? `Discard your changes?  ·  esc again discards  ·  ${save} saves` : null)
+      ?? (this.editing ? `${save} save  ·  esc discard  ·  moving on saves` : null);
+    return host.keyFooter(t, said === null ? null : { text: said, warn: this.posting || this.discarding }, keys);
+  }
+
+  editActions(id, t) {
+    return this.host.editActions(t, `rv-${id}`, this.discarding, () => this.saveEdit(), () => this.cancelEdit());
   }
 
   render(t) {
@@ -554,7 +602,7 @@ export class Review {
     const [mark, color] = editing ? ["✎", "accent"] : MARK[state];
     const action = (key, label) => div().id(`rv-${r.id}-${key}`).cursor_pointer().text_color(t.accent)
       .on_click((_e, cx) => { this.act(key); cx.notify(); }).child(label);
-    const actions = editing ? [] : this.allowed(r).map((a) => action(a, a[0].toUpperCase() + a.slice(1)));
+    const actions = editing ? this.editActions(r.id, t) : this.allowed(r).map((a) => action(a, a[0].toUpperCase() + a.slice(1)));
     return v_flex().flex_none().rounded(8).border_1().border_color(editing ? t.accent : t.border).overflow_hidden()
       .child(h_flex().h(32).flex_none().px(10).gap(8).items_center().bg(t.raised).border_b(1).border_color(t.border).text_size(11.5)
         .child(div().flex_none().text_color(t.foreground).font_semibold().child("Draft comment"))
@@ -593,6 +641,11 @@ export class Review {
       .child(div().w(14).flex_none().text_center().text_color(t[color]).child(mark))
       .child(div().flex_none().text_color(color === "ansi3" ? t.ansi3 : t.foreground).child(text))
       .when(Boolean(where), (el) => el.child(h.mono(div().text_size(11).text_color(t.dim)).child(where)));
+    // What goes out, by where it lands and whose words it is: the agent's text as drafted, or the person's edit.
+    const sent = [[inline, (n) => plural(n, "inline comment")], [inBody, (n) => `${n} in the body`]].flatMap(([list, what]) => [
+      ["✓", "ansi2", "as drafted", list.filter((d) => d.state === "kept")],
+      ["✎", "accent", "edited", list.filter((d) => d.state === "edited")],
+    ].filter(([, , , some]) => some.length).map(([mark, color, how, some]) => [mark, color, `${what(some.length)} ${how}`, some]));
     const added = inBody.map(bodyLineOf).join("\n\n");
     const editingBody = this.editing?.id === "body";
     return pane
@@ -606,7 +659,8 @@ export class Review {
           .child(div().text_color(t.foreground).font_semibold().child("Review body"))
           .child(div().flex_1())
           .when(!posted && !editingBody, (el) => el.child(div().id("rv-edit-body").cursor_pointer().text_color(t.accent)
-            .on_click((_e, cx) => { this.edit("body", this.body()); cx.notify(); }).child("Edit"))))
+            .on_click((_e, cx) => { this.edit("body", this.body()); cx.notify(); }).child("Edit")))
+          .when(editingBody, (el) => el.child(h_flex().flex_none().gap(12).children(this.editActions("body", t)))))
         .child(v_flex().px(12).py(10).gap(10)
           .child(editingBody
             ? h.mono(div().flex_none().rounded(6).border_1().border_color(t.input).bg(t.background).p(6).text_size(12)).child(Textarea.new(this.editing.state))
@@ -615,8 +669,7 @@ export class Review {
             .child(div().text_size(11).text_color(t.dim).child("Added from kept drafts not in the diff"))
             .child(h.prose("rv-body-added", added, t))))))
       .child(v_flex().flex_none().gap(6).text_size(12.5)
-        .when(inline.length > 0, (el) => el.child(line("✓", "ansi2", plural(inline.length, "inline comment"), places(inline))))
-        .when(inBody.length > 0, (el) => el.child(line("✓", "ansi2", `${inBody.length} in the body`, places(inBody))))
+        .children(sent.map(([mark, color, text, list]) => line(mark, color, text, places(list))))
         .when(undecided.length > 0 && !posted, (el) => el.child(line("○", "ansi3", `${undecided.length} undecided, left out`, places(undecided), "rv-undecided")))
         .when(dropped.length > 0, (el) => el.child(line("✗", "dim", `${dropped.length} dropped`, null))))
       .child(posted

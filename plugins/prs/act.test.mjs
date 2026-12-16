@@ -14,7 +14,7 @@ function writers() {
   return { calls, reply: record("reply"), resolve: record("resolve"), approve: record("approve"), merge: record("merge") };
 }
 
-const deps = (w, answer, compose = async () => "") => ({ writers: w, ask: async () => answer, compose, look: async () => {} });
+const deps = (w, answer, compose = async () => "", posted = async () => {}) => ({ writers: w, ask: async () => answer, compose, posted, look: async () => {} });
 
 test("approve is not called when the answer is not y", async () => {
   const w = writers();
@@ -51,4 +51,36 @@ test("an empty reply calls nothing", async () => {
 
   assert.deepEqual(w.calls, []);
   assert.match(result.note, /empty reply/);
+});
+
+test("a sent reply is no longer kept", async () => {
+  const w = writers();
+  const forgotten = [];
+
+  await run("reply", { item: theirs, thread }, deps(w, "y", async () => "Fixed in abc123.", async (id) => { forgotten.push(id); }));
+
+  assert.deepEqual(w.calls, [["reply", "t1", "Fixed in abc123."]]);
+  assert.deepEqual(forgotten, ["t1"]);
+});
+
+test("a reply GitHub refuses stays kept, and the error says c opens it again", async () => {
+  const forgotten = [];
+  const refusing = { ...writers(), reply: async () => { throw new Error("HTTP 401: Bad credentials"); } };
+
+  await assert.rejects(
+    run("reply", { item: theirs, thread }, deps(refusing, "y", async () => "Fixed in abc123.", async (id) => { forgotten.push(id); })),
+    { message: "HTTP 401: Bad credentials\nc opens your reply again" },
+  );
+  assert.deepEqual(forgotten, []);
+});
+
+test("an editor that exits with an error sends nothing and keeps the reply", async () => {
+  const w = writers();
+  const forgotten = [];
+
+  const result = await run("reply", { item: theirs, thread }, deps(w, "y", async () => null, async (id) => { forgotten.push(id); }));
+
+  assert.deepEqual(w.calls, []);
+  assert.deepEqual(forgotten, []);
+  assert.equal(result.note, "The editor exited with an error: nothing was sent  ·  c opens your reply again");
 });

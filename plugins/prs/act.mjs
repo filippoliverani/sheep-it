@@ -34,13 +34,22 @@ function refusal(kind, item, thread, method) {
   return null;
 }
 
-export async function run(kind, { item, thread = null, method = null }, { writers, ask, compose, look }) {
+const AGAIN = "c opens your reply again";
+
+// A reply is kept on disk by `compose` until `posted` forgets it, so a failed editor or a refused send loses nothing.
+export async function run(kind, { item, thread = null, method = null }, { writers, ask, compose, posted, look }) {
   const refused = refusal(kind, item, thread, method);
   if (refused) return { sent: false, note: refused };
   if (kind === "reply") {
-    const body = await compose();
+    const body = await compose(thread.id);
+    if (body === null) return { sent: false, note: `The editor exited with an error: nothing was sent  ·  ${AGAIN}` };
     if (!body.trim()) return { sent: false, note: "An empty reply is not sent" };
-    await writers.reply(thread.id, body);
+    try {
+      await writers.reply(thread.id, body);
+    } catch (e) {
+      throw new Error(`${e?.message ?? e}\n${AGAIN}`);
+    }
+    await posted(thread.id);
   } else {
     if ((await ask(confirmText(kind, item, thread, method))).toLowerCase() !== "y") return { sent: false, note: null };
     if (kind === "resolve") await writers.resolve(thread.id);

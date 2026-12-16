@@ -14,7 +14,7 @@ import { afterRefresh, checksShown, carried, due, stampOf, commentsHeading, comm
 import { problemsOf, loudest, waitOf } from "./problems.js";
 import { langOf, langNamed, tokens, hunkRows, segments } from "./code.js";
 import { html } from "./plain.js";
-import { shift, shifted } from "./keys.js";
+import { mac, shift, shifted } from "./keys.js";
 
 const REASONS = {
   "review-requested": ["review", "accent"],
@@ -123,6 +123,8 @@ async function endOf(r, kind) {
 }
 
 const KEPT = "sheep-it.prs.details";
+// Replies left unsent, by thread id, kept like the details so they outlive the dialog.
+const UNSENT = "sheep-it.prs.unsent";
 const TOASTS = {
   request: (i) => ({ title: `Review requested: #${i.number} ${i.title}`, body: `${i.repo} · by ${i.author}`, level: "info" }),
   ready: (i) => ({ title: `Ready to merge: #${i.number} ${i.title}`, body: i.repo, level: "success" }),
@@ -132,6 +134,7 @@ const TOASTS = {
 export default class Prs extends View {
   get details() { return (globalThis[KEPT] ??= {}); }
   set details(value) { globalThis[KEPT] = value; }
+  get unsent() { return (globalThis[UNSENT] ??= {}); }
 
   init(_props, cx) {
     const p = props() ?? {};
@@ -198,6 +201,7 @@ export default class Prs extends View {
     this.zone = "list";
     this.thread = 0;
     this.replying = null;
+    this.discarding = false;
     this.scroll = ScrollHandle.new();
     this.threadScroll = ScrollHandle.new();
     this.handle = cx.focus_handle();
@@ -628,6 +632,7 @@ export default class Prs extends View {
 
   close() {
     if (this.review) return this.review.close();
+    this.leaveReply({ focus: false });
     if (this.badge || this.demo) return;
     setShared("prs.opened", Date.now());
     this.dock();
@@ -714,18 +719,40 @@ export default class Prs extends View {
   }
 
   // The reply goes to the thread it was opened on, even if a refresh re-sorts the threads meanwhile.
+  // A reply left unsent on that thread comes back.
   openReply(url, threadId) {
     this.replyTo = { url, threadId };
     this.replying = TextareaState.new({ placeholder: "Reply…", rows: 4 });
+    this.replying.set_value(this.unsent[threadId] ?? "");
     this.replying.on("submit", (e, cx) => { if (e?.secondary) this.send(cx); });
     this.replying.focus();
   }
 
-  closeReply() {
+  closeReply(focus = true) {
     this.replying?.release();
     this.replying = null;
     this.replyTo = null;
-    this.handle.focus();
+    this.discarding = false;
+    if (focus) this.handle.focus();
+  }
+
+  // Every way out of a reply but sending it or a discard: its text waits unsent on its thread, for c to open again.
+  // Returns whether there was text to keep.
+  leaveReply({ focus = true } = {}) {
+    if (!this.replying) return false;
+    const text = this.replying.value();
+    const kept = Boolean(text.trim());
+    if (kept) this.unsent[this.replyTo.threadId] = text;
+    else delete this.unsent[this.replyTo.threadId];
+    this.closeReply(focus);
+    return kept;
+  }
+
+  // esc: an empty reply closes at once, one with text asks once more.
+  cancelReply() {
+    if (!this.discarding && this.replying.value().trim()) return (this.discarding = true);
+    delete this.unsent[this.replyTo.threadId];
+    this.closeReply();
   }
 
   send(cx) {
@@ -733,7 +760,8 @@ export default class Prs extends View {
     if (!this.replying || !to || this.busy) return;
     if (this.current()?.id !== to.url) return (this.note = "That pull request left the list: the reply was not sent");
     const body = this.replying.value();
-    this.act("Replying…", to.url, () => reply(to.threadId, body), cx, () => this.closeReply());
+    if (!body.trim()) return (this.note = "An empty reply is not sent");
+    this.act("Replying…", to.url, () => reply(to.threadId, body), cx, () => { delete this.unsent[to.threadId]; this.closeReply(); });
   }
 
   confirmed(c, cx) {
@@ -755,9 +783,13 @@ export default class Prs extends View {
   }
 
   replyKey(e, cx) {
-    if (e.keystroke === "escape") this.closeReply();
+    this.note = null;
+    if (e.keystroke === "escape") this.cancelReply();
     else if (e.keystroke === "cmd-enter" || e.keystroke === "ctrl-enter") this.send(cx);
-    else return;
+    else {
+      this.discarding = false;
+      return cx.notify();
+    }
     cx.stop_propagation();
     cx.notify();
   }
@@ -847,7 +879,7 @@ export default class Prs extends View {
     this.thread = 0;
     this.confirm = null;
     this.copied = null;
-    if (this.replying) this.closeReply();
+    if (this.leaveReply()) this.note = "Reply kept, not sent  ·  c on its thread opens it again";
   }
 
   archive(item) {
@@ -990,7 +1022,8 @@ export default class Prs extends View {
     const on = this.zone === "threads" && n === this.thread;
     const open = on || (!th.resolved && !th.outdated);
     const foot = on && this.replying ? div().flex_none().m(10).rounded(6).border_1().border_color(t.input).bg(t.background).p(6).child(Textarea.new(this.replying)) : null;
-    return this.threadCard(t, th, `${url}-${n}`, { id: `thread-${n}`, on, open, foot });
+    const hint = !foot && this.unsent[th.id] ? "✎ Unsent reply" : null;
+    return this.threadCard(t, th, `${url}-${n}`, { id: `thread-${n}`, on, open, foot, hint });
   }
 
   // A review thread as a card: its path, the hunk it sits on and every message. Drawn by the list and the address dialog.
@@ -1044,6 +1077,16 @@ export default class Prs extends View {
       .child(said ? said.text : h_flex().flex_1().min_w(0).gap(14).items_center()
         .child(h_flex().flex_1().min_w(0).gap(14).overflow_hidden().children(keys.map(([k, label]) => h_flex().flex_none().gap(5).child(div().text_color(t.muted).child(k)).child(label))))
         .child(h_flex().flex_none().gap(5).child(div().text_color(t.muted).child("esc")).child(this.alone ? "close" : "back")));
+  }
+
+  // A dialog box header's Save and Cancel while its text is edited, each with its key in the dim colour beside it.
+  // Cancel turns `Discard` in yellow while a discard waits for its second press.
+  editActions(t, id, discarding, save, cancel) {
+    const action = (key, label, hint, color, then) => h_flex().id(`${id}-${key}`).flex_none().gap(4).cursor_pointer()
+      .on_click((_e, cx) => { then(); cx.notify(); })
+      .child(div().text_color(color).child(label)).child(div().text_color(t.dim).child(hint));
+    return [action("save", "Save", `${mac() ? "⌘" : "Ctrl+"}⏎`, t.accent, save),
+      action("cancel", discarding ? "Discard" : "Cancel", "esc", discarding ? t.ansi3 : t.accent, cancel)];
   }
 
   // A dialog's body while its run is not ready: the glyph and title, then what is going on.
@@ -1149,7 +1192,9 @@ export default class Prs extends View {
     if (c?.kind === "merge") return `Merge #${item.number} into ${this.detailOf(item.url)?.base ?? "its base branch"} with ${methodOf(item)}? ⏎ confirm · esc cancel`;
     if (c?.kind === "resolve") return "Resolve this thread? x again to confirm · esc cancel";
     if (c?.say) return c.say;
-    if (this.replying) return `${window()?.platform === "macos" ? "⌘" : "Ctrl+"}⏎ send  ·  esc cancel`;
+    const send = `${window()?.platform === "macos" ? "⌘" : "Ctrl+"}⏎`;
+    if (this.discarding) return `Discard this reply?  ·  esc again discards  ·  ${send} sends`;
+    if (this.replying) return `${send} send  ·  esc discard  ·  kept if you move on`;
     if (this.filtering) return "type to filter  ·  ↑↓ move  ·  ⏎ keep  ·  esc clear";
     const thread = item && this.threadsOf(item.url)[this.thread];
     if (this.zone === "threads") return [["j k", "thread"], thread?.canReply && ["c", "reply"], thread?.canResolve && !thread.resolved && ["x", "resolve"], ["h", this.alone ? "back" : "list"]].filter(Boolean);
@@ -1235,7 +1280,7 @@ export default class Prs extends View {
             .children(rows.map((r) => this.row(r, t, r === sel))))))
         .child(this.detail(sel, t)))
       .child(h_flex().h(28).flex_none().px(14).items_center().border_t(1).border_color(t.border).text_size(11)
-        .text_color(this.busy ? t.working : this.confirm ? t.ansi3 : t.dim)
+        .text_color(this.busy ? t.working : this.confirm || this.discarding ? t.ansi3 : t.dim)
         .child(typeof said === "string" ? said : h_flex().flex_1().min_w(0).gap(14).items_center()
           .child(h_flex().flex_1().min_w(0).gap(14).overflow_hidden().children(said.map(([k, label]) => h_flex().flex_none().gap(5).child(div().text_color(t.muted).child(k)).child(label))))
           .child(h_flex().flex_none().gap(5).child(div().text_color(t.muted).child("esc")).child("close"))));

@@ -1,8 +1,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { exec } from "../lib/herdr.mjs";
@@ -200,18 +199,19 @@ async function pause(message) {
   await keypress();
 }
 
-// An editor that exits with an error (vim's :cq) sends nothing.
-async function compose() {
-  const dir = await mkdtemp(join(tmpdir(), "sheep-it-reply-"));
-  const file = join(dir, "reply.md");
-  try {
-    await writeFile(file, "");
-    const r = spawnSync("sh", ["-c", `${process.env.EDITOR || "vi"} "$1"`, "sh", file], { stdio: "inherit" });
-    return r.status === 0 ? await readFile(file, "utf8") : "";
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
+// A thread's reply lives in the state dir until it posts, so the next c on the thread opens it again.
+const replyFile = (threadId) => join(process.env.HERDR_PLUGIN_STATE_DIR, `reply-${threadId.replace(/[^\w-]/g, "_")}.md`);
+
+// An editor that exits with an error (vim's :cq) sends nothing: null, and the text stays in the file.
+async function compose(threadId) {
+  const file = replyFile(threadId);
+  await mkdir(dirname(file), { recursive: true });
+  await writeFile(file, "", { flag: "a" });
+  const r = spawnSync("sh", ["-c", `${process.env.EDITOR || "vi"} "$1"`, "sh", file], { stdio: "inherit" });
+  return r.status === 0 ? await readFile(file, "utf8") : null;
 }
+
+const posted = (threadId) => rm(replyFile(threadId), { force: true });
 
 const saying = (label, write) => async (...args) => {
   console.log(label);
@@ -236,6 +236,7 @@ async function send(verb, id) {
       },
       ask,
       compose,
+      posted,
       look: async (url) => {
         console.log("Looking again…");
         await forget(url);

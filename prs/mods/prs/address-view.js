@@ -10,8 +10,8 @@ import { triageOf, fixOf, short, replies, DEMO_ADDRESS, DEMO_COMMENTS, DEMO_TRIA
 import { decisionsOf, chose, canChoose, CHOICES, STARTED, bare, outlineOf, tallyOf, stageOf, discardableOf, stepsOf, startOf, plansOf, submitOf, answersFor } from "./answers.js";
 import { runFiles, worktreeState, upstreamOf, diffSince, resetTo, push, postComment, requestReviews, addressInput, commitsSince } from "./runs.js";
 import { itemOf } from "./review-view.js";
-import { AddressPanes } from "./address-panes.js";
-import { elide } from "./drafts.js";
+import { AddressPanes, placeOf } from "./address-panes.js";
+import { elide, keptOnLeave } from "./drafts.js";
 import { spaceAt, reply } from "./data.js";
 import { mac, shift, shifted } from "./keys.js";
 
@@ -39,6 +39,7 @@ export class Address {
     this.at = "overview";
     this.wanted = host.wanted;
     this.editing = null;
+    this.discarding = false;
     this.asking = null;
     this.outlineScroll = ScrollHandle.new();
     this.paneScroll = ScrollHandle.new();
@@ -65,11 +66,15 @@ export class Address {
     cx.timer.every(FOLLOW_MS, (cx) => this.follow(cx));
   }
 
+  // A box open when the reload starts opens again on its saved text, if its comment can still take it.
   reload(cx) {
     this.loading = true;
+    const was = this.editing && { id: this.editing.id, field: this.editing.field };
     cx.spawn(async (cx) => {
       try { await this.load(); } catch (e) { this.error = String(e?.message ?? e); }
       this.loading = false;
+      const row = was && !this.error && this.rows().find((r) => r.id === was.id);
+      if (row) this.act(row, was.field);
       cx.notify();
     });
   }
@@ -93,7 +98,9 @@ export class Address {
     return this.index?.kind === "fix" ? this.index.triage : this.index;
   }
 
+  // An open edit is saved first, before `prs.answers` is read: a new triage then carries it over as touched.
   async load() {
+    this.leaveEdit();
     this.error = null;
     const entry = shared("prs.address")?.[this.url];
     if (!entry) throw new Error("This pull request has no address review.");
@@ -102,7 +109,6 @@ export class Address {
     this.asking = null;
     const t = this.triageEntry();
     if (t?.status !== "ready") {
-      if (this.editing) this.stopEdit();
       this.triage = null;
       return;
     }
@@ -138,7 +144,7 @@ export class Address {
   }
 
   close() {
-    this.editing?.state.release();
+    this.leaveEdit({ focus: false });
   }
 
   // The only writer of `prs.answers`.
@@ -175,11 +181,12 @@ export class Address {
   }
 
   pick(id) {
-    if (this.editing) this.stopEdit();
+    const saved = this.leaveEdit();
     this.at = id;
     this.asking = null;
     const at = this.rows().findIndex((r) => r.id === id);
     if (at >= 0) this.outlineScroll.scroll_to_item(at);
+    if (saved) this.host.note = saved;
   }
 
   move(by) {
@@ -209,15 +216,23 @@ export class Address {
     if (choice === "fix" && !String(r.decision.plan ?? "").trim()) this.edit(r.id, "plan", "");
   }
 
+  // Refused while a run loads: `load()` replaces the answers the edit would be saved into.
+  // Opening the other box of a comment saves the one being edited first.
   edit(id, field, text) {
+    if (this.loading) return;
+    this.leaveEdit();
+    this.host.note = null;
+    this.asking = null;
     const state = TextareaState.new({ placeholder: field === "plan" ? "Fix plan…" : "Reply…", rows: 6 });
+    state.set_auto_grow(6, 16);
     state.set_value(text);
     state.on("submit", (e, cx) => { if (e?.secondary) { this.saveEdit(); cx.notify(); } });
     state.focus();
-    this.editing = { id, field, state };
+    this.editing = { id, field, state, opened: text ?? "" };
     this.paneScroll.scroll_to_item(field === "plan" ? 99 : 4);
   }
 
+  // ⌘⏎ or Save: the text as it stands.
   saveEdit() {
     if (!this.editing) return;
     const { id, field, state } = this.editing;
@@ -226,10 +241,32 @@ export class Address {
     this.change(id, { [field]: value });
   }
 
-  stopEdit() {
+  // Every way out of an edit but a discard: a changed text is saved, anything else changes nothing, so a look
+  // at a reply does not mark it as yours. Returns the footer line that says where the text went, or null.
+  leaveEdit({ focus = true } = {}) {
+    if (!this.editing) return null;
+    const { id, field, state, opened } = this.editing;
+    const value = state.value();
+    this.stopEdit(focus);
+    if (!keptOnLeave(opened, value)) return null;
+    this.change(id, { [field]: value });
+    if (this.demo) return "Demo decisions are not kept";
+    const d = this.decisions().find((x) => x.id === id);
+    return `${field === "plan" ? "Fix plan" : "Reply"} saved${d ? ` on ${placeOf(d)}` : ""}`;
+  }
+
+  // esc or Cancel: an unchanged text closes at once, a changed one asks once more.
+  cancelEdit() {
+    if (this.discarding || this.editing.state.value() === this.editing.opened) return this.stopEdit();
+    this.discarding = true;
+    this.editing.state.focus();
+  }
+
+  stopEdit(focus = true) {
     this.editing?.state.release();
     this.editing = null;
-    this.host.handle.focus();
+    this.discarding = false;
+    if (focus) this.host.handle.focus();
   }
 
   act(r, action) {
@@ -299,6 +336,7 @@ export class Address {
   }
 
   startFix(cx) {
+    this.leaveEdit();
     const got = plansOf(this.decisions());
     if (got.error) return (this.host.note = got.error);
     this.host.startFix(this.item, cx, got.plans);
@@ -311,6 +349,7 @@ export class Address {
 
   // The first ⏎ on the pinned row asks; the second starts the fix run or Submit.
   first() {
+    this.leaveEdit();
     const stage = this.stage();
     if (stage === "deciding" && tallyOf(this.decisions()).fix > 0) {
       const got = plansOf(this.decisions());
@@ -329,6 +368,7 @@ export class Address {
   post(cx) {
     const host = this.host;
     if (host.busy) return;
+    this.leaveEdit();
     const got = submitOf(this.submitArgs());
     if (got.error) return (host.note = got.error);
     const n = this.item.number;
@@ -386,9 +426,13 @@ export class Address {
     const k = e.keystroke;
     const handled = () => { cx.stop_propagation(); cx.notify(); };
     if (this.editing) {
-      if (k === "escape") this.stopEdit();
+      host.note = null;
+      if (k === "escape") this.cancelEdit();
       else if (k === "cmd-enter" || k === "ctrl-enter") this.saveEdit();
-      else return;
+      else {
+        this.discarding = false;
+        return cx.notify();
+      }
       return handled();
     }
     host.note = null;
@@ -467,7 +511,9 @@ export class Address {
     const host = this.host;
     const n = this.item.number;
     if (host.busy || host.note || host.confirm?.say) return { text: host.busy ?? host.note ?? host.confirm.say, warn: false };
-    if (this.editing) return { text: `${mac() ? "⌘" : "Ctrl+"}⏎ save  ·  esc cancel`, warn: false };
+    const save = `${mac() ? "⌘" : "Ctrl+"}⏎`;
+    if (this.discarding) return { text: `Discard your changes?  ·  esc again discards  ·  ${save} saves`, warn: true };
+    if (this.editing) return { text: `${save} save  ·  esc discard  ·  moving on saves`, warn: false };
     if (this.asking === "run") return { text: `Start one fix run on ${plural(tallyOf(this.decisions()).fix, "comment")} of #${n} in its worktree? It commits and does not push  ·  ⏎ confirm  ·  esc cancel`, warn: true };
     if (this.asking === "discard") {
       const dirty = this.state?.dirty ? " The uncommitted changes in it go too." : "";

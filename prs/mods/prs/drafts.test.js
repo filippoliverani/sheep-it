@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { linesOf, hunkAt, decided, tally, outlineOf, startAt, elide, payloadOf, entryFor, DEMO_PATCH } from "./drafts.js";
+import { linesOf, hunkAt, decided, keptOnLeave, tally, outlineOf, startAt, elide, payloadOf, entryFor, DEMO_PATCH } from "./drafts.js";
 
 const finding = (id, severity, path, line, comment = `comment ${id}`) => ({ id, severity, confidence: "confirmed", path, line, title: `title ${id}`, analysis: "why", comment });
 const REVIEW = {
@@ -61,6 +61,13 @@ test("undo puts a set-aside draft back to undecided with its text", () => {
 
 test("an empty edit drops the draft", () => {
   assert.deepEqual(decided(fresh(), "f0", "edit", "  \n").drafts.f0, { state: "dropped" });
+});
+
+test("leaving an open edit keeps a changed text, and neither an unchanged nor an emptied one", () => {
+  assert.equal(keptOnLeave("comment f0", "My words."), true);
+  assert.equal(keptOnLeave("", "A comment on a pointer."), true);
+  assert.equal(keptOnLeave("comment f0", "comment f0"), false);
+  assert.equal(keptOnLeave("comment f0", "  \n"), false);
 });
 
 test("undecided drafts are counted for the submit warning", () => {
