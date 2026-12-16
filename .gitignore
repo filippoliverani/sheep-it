@@ -5,3 +5,5 @@ work/mods/work/config.js
 prs/mods/prs/config.js
 # Herdr's own new-menu, copied by scripts/sync.sh for worktree-new-menu to extend
 worktrees/mods/*/*-base.js
+# a link to the agents' notes outside the repo
+/memory
