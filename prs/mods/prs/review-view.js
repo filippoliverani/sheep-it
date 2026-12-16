@@ -1,6 +1,6 @@
 // The agent review dialog: the review's outline on the left, the selected item on the right, and one GitHub review to submit.
 // `Prs` builds it for props `{ review: <url> }` and lends it its widgets (`prose`, `codeRow`, `mono`, `tag`, `plain`, `copyable`).
-import { div, image } from "gpui-kit";
+import { div } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle, TextareaState, Textarea } from "gpui-base";
 import { shared, setShared, notify, run, spaces, panes, exec, readTextFile } from "herdr";
 import { config } from "./settings.js";
@@ -28,7 +28,7 @@ const bare = (text) => String(text ?? "").split("\n")[0].replace(/`/g, "");
 const labelOf = (verdict) => VERDICTS.find(([v]) => v === verdict)?.[1] ?? verdict;
 
 // The listed pull request, or what its URL says when it left the list.
-function itemOf(url, demo) {
+export function itemOf(url, demo) {
   const found = (demo ? DEMO.items : shared("prs.data")?.items ?? []).find((i) => i.url === url);
   if (found) return found;
   const [, owner = "", name = "", , n = ""] = url.replace(/^https?:\/\/[^/]+/, "").split("/");
@@ -155,7 +155,6 @@ export class Review {
     return outlineOf(this.review, this.mine, this.lines).rows;
   }
 
-  // The row the dialog opens on.
   opening() {
     const rows = this.rows();
     return rows[startAt(rows, this.mine)].id;
@@ -367,7 +366,6 @@ export class Review {
     handled();
   }
 
-  // The keys that act on the selected row.
   hints(r) {
     const posted = Boolean(this.mine.posted);
     const fresh = r.kind === "pointer" && !this.mine.drafts[r.id];
@@ -383,11 +381,7 @@ export class Review {
     const host = this.host;
     const said = host.busy ?? host.note ?? host.confirm?.say ?? (this.posting ? this.confirmText() : null)
       ?? (this.editing ? `${mac() ? "⌘" : "Ctrl+"}⏎ save  ·  esc cancel` : null);
-    return h_flex().h(28).flex_none().px(14).items_center().border_t(1).border_color(t.border).text_size(11)
-      .text_color(host.busy ? t.working : host.confirm || this.posting ? t.ansi3 : t.dim)
-      .child(said ?? h_flex().flex_1().min_w(0).gap(14).items_center()
-        .child(h_flex().flex_1().min_w(0).gap(14).overflow_hidden().children(keys.map(([k, label]) => h_flex().flex_none().gap(5).child(div().text_color(t.muted).child(k)).child(label))))
-        .child(h_flex().flex_none().gap(5).child(div().text_color(t.muted).child("esc")).child(host.alone ? "close" : "back")));
+    return host.keyFooter(t, said === null ? null : { text: said, warn: this.posting }, keys);
   }
 
   render(t) {
@@ -417,9 +411,7 @@ export class Review {
       ? [this.host.glyph({ glyph: "spinner" }, 14, t), `Reviewing #${this.item.number}${at} · ${spanOf(Date.now() - e.started)}`,
         "The agent reads the pull request in its worktree, in the background. This turns into the review when it is ready. You can close it: a toast says when it is ready."]
       : [div().flex_none().text_color(t.ansi1).child("!"), `The review of #${this.item.number} failed: ${e.reason ?? "no reason given"}`, `${shift()}R tries again.`];
-    return v_flex().flex_1().min_h(0).p(14).gap(8).text_size(12.5)
-      .child(h_flex().flex_none().gap(8).items_center().child(glyph).child(this.title(title, t)))
-      .child(div().flex_none().text_color(t.dim).child(says));
+    return this.host.runPane(t, glyph, title, says);
   }
 
   waitHints() {
@@ -429,13 +421,7 @@ export class Review {
   header(t) {
     const i = this.item;
     const by = [i.author && `by ${i.author}`, this.entry?.head?.slice(0, 7), this.entry?.finished && `${spanOf(Date.now() - this.entry.finished)} ago`].filter(Boolean).join(" · ");
-    return h_flex().flex_none().px(14).py(10).gap(12).items_center().border_b(1).border_color(t.border)
-      .child(image("mods/prs/sheep.png").size(28).flex_none())
-      .child(div().flex_none().text_size(14).font_semibold().text_color(t.foreground).child("Agent review"))
-      .child(h_flex().flex_1().min_w(0).gap(8).items_center().text_size(14)
-        .child(div().flex_none().text_color(t.ansi2).child(`#${i.number}`))
-        .child(div().min_w(0).truncate().text_color(t.muted).child(i.title ? `${i.repo.split("/").pop()} · ${i.title}` : i.repo)))
-      .child(div().flex_none().text_size(11).text_color(t.dim).child(by));
+    return this.host.dialogHead(t, "Agent review", i, by);
   }
 
   behind(t) {

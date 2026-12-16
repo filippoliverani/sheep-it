@@ -16,11 +16,11 @@ export async function pullOf(url) {
   return { head, patch };
 }
 
-// Writes the run's inputs, starts the agent in `worktree` and returns its pid; the agent keeps running after this.
-export async function launch({ dir, worktree, prompt, patch, meta, argv }) {
+// Writes the run's inputs (`{ <file name>: text }`), starts the agent in `worktree` and returns its pid; the agent keeps running after this.
+export async function launch({ dir, worktree, prompt, inputs, meta, argv }) {
   await out("mkdir", ["-p", dir]);
   await writeTextFile(`${dir}/prompt.txt`, prompt, null);
-  await writeTextFile(`${dir}/diff.patch`, patch, null);
+  for (const [name, text] of Object.entries(inputs)) await writeTextFile(`${dir}/${name}`, text, null);
   await writeTextFile(`${dir}/meta.json`, JSON.stringify(meta, null, 2), null);
   const { cmd, args } = launchOf(dir, argv);
   await out(cmd, args, { cwd: worktree });
@@ -56,6 +56,63 @@ export async function postReview(repo, number, payload, dir) {
   const file = `${dir}/review-${Date.now()}.json`;
   await writeTextFile(file, JSON.stringify(payload), null);
   await out("gh", ["api", `repos/${repo}/pulls/${number}/reviews`, "--method", "POST", "--input", file]);
+}
+
+// What an address review reads from GitHub: the reviews, conversation comments and review threads (probe A2, 2026-12-16).
+const ADDRESS = "query($url:URI!){resource(url:$url){...on PullRequest{ number headRefName headRefOid "
+  + "reviews(last:100){nodes{id author{login __typename} state body submittedAt url}} "
+  + "comments(last:100){nodes{id author{login __typename} body createdAt url}} "
+  + "reviewThreads(first:100){nodes{id isResolved isOutdated path line opening:comments(first:1){nodes{author{login __typename} body createdAt url diffHunk}} "
+  + "comments(last:50){nodes{author{login __typename} body createdAt url diffHunk}}}} }}}";
+
+export async function addressInput(url) {
+  const said = JSON.parse(await out("gh", ["api", "graphql", "-f", `query=${ADDRESS}`, "-f", `url=${url}`]));
+  if (!said?.data?.resource) throw new Error(`gh: no pull request at ${url}`);
+  return said.data.resource;
+}
+
+// A fix run stopped mid-rebase leaves a rebase in progress on a detached HEAD, which `status --porcelain` does not show.
+export async function worktreeState(path) {
+  const status = await exec("git", ["status", "--porcelain"], { cwd: path }).catch(() => null);
+  const branch = await exec("git", ["symbolic-ref", "-q", "HEAD"], { cwd: path }).catch(() => null);
+  const where = await exec("git", ["rev-parse", "--path-format=absolute", "--git-path", "rebase-merge/head-name", "--git-path", "rebase-apply/head-name"], { cwd: path }).catch(() => null);
+  const marks = where?.code === 0 ? where.stdout.split("\n").filter(Boolean) : [];
+  const rebasing = (await Promise.all(marks.map((f) => readTextFile(f)))).some((t) => t !== null);
+  return { head: await headOf(path), dirty: status?.code !== 0 || Boolean(status.stdout.trim()), detached: branch?.code !== 0, rebasing };
+}
+
+// The branch checked out in `path` and where it pushes; each part null when git has none.
+export async function upstreamOf(path) {
+  const branch = (await out("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd: path })).trim();
+  const get = async (name) => {
+    const r = await exec("git", ["config", `branch.${branch}.${name}`], { cwd: path }).catch(() => null);
+    return r?.code === 0 ? r.stdout.trim() || null : null;
+  };
+  return { branch, remote: await get("remote"), pushRemote: await get("pushRemote"), merge: await get("merge") };
+}
+
+export async function diffSince(path, from) {
+  return out("git", ["diff", from, "HEAD"], { cwd: path });
+}
+
+// Real writes, each run only after its confirming second key: the reset of ⇧D, and Submit's push, comment and re-request.
+export async function resetTo(path, sha) {
+  await exec("git", ["rebase", "--abort"], { cwd: path }).catch(() => null);
+  await out("git", ["reset", "--hard", sha], { cwd: path });
+}
+
+export async function push(path, args) {
+  await out("git", args, { cwd: path, timeout: 120000 });
+}
+
+export async function postComment(url, body, dir) {
+  const file = `${dir}/comment-${Date.now()}.md`;
+  await writeTextFile(file, body, null);
+  await out("gh", ["pr", "comment", url, "--body-file", file]);
+}
+
+export async function requestReviews(repo, number, logins) {
+  await out("gh", ["api", `repos/${repo}/pulls/${number}/requested_reviewers`, "--method", "POST", ...logins.flatMap((l) => ["-f", `reviewers[]=${l}`])]);
 }
 
 export async function commitsSince(repo, from, to) {

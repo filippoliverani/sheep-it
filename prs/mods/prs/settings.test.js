@@ -39,6 +39,15 @@ test("a config.js that sets the review prompt keeps the default command and resu
   assert.equal(config.editor, null);
 });
 
+test("a config.js that sets only the triage prompt keeps both commands, the fix prompt and resume", async () => {
+  await configure(() => Promise.resolve({ default: { address: { triage: { prompt: "Triage {comments}" } } } }));
+  assert.equal(config.address.triage.prompt, "Triage {comments}");
+  assert.deepEqual(config.address.triage.command, ["claude", "-p", "--model", "opus", "--output-format", "json", "--json-schema", "{schema}", "--tools", "Read,Grep,Glob", "--allowedTools", "Read,Grep,Glob"]);
+  assert.equal(config.address.fix.prompt, DEFAULTS.address.fix.prompt);
+  assert.deepEqual(config.address.fix.command, ["claude", "-p", "--model", "opus", "--output-format", "json", "--json-schema", "{schema}"]);
+  assert.deepEqual(config.address.resume, ["claude", "--resume", "{session}"]);
+});
+
 test("a repo is found in config.js whatever the case of its owner and name", () => {
   const projects = [{ name: "Acme", owner: "Acme", merge: "squash", repos: { Shop: "/src/shop", notes: null } }];
   assert.deepEqual(listingOf("acme/SHOP", projects), { project: projects[0], checkout: "/src/shop" });

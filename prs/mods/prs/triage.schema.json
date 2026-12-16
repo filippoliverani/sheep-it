@@ -1,0 +1,25 @@
+{
+  "title": "Triage of the review comments on a pull request",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["summary", "comments"],
+  "properties": {
+    "summary": { "type": "string", "description": "One paragraph on the review as a whole." },
+    "comments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "title", "verdict", "evidence", "reply", "plan"],
+        "properties": {
+          "id": { "type": "string", "description": "The comment's id, as given." },
+          "title": { "type": "string", "description": "What the comment asks for, in at most eight words." },
+          "verdict": { "type": "string", "enum": ["confirmed", "refuted", "unproven", "none"] },
+          "evidence": { "type": "string", "description": "file:line and why." },
+          "reply": { "type": "string", "description": "What the author answers, short and in the first person; empty when no answer is needed." },
+          "plan": { "type": "string", "description": "The change to make, specific enough to implement test-first; empty when nothing should change." }
+        }
+      }
+    }
+  }
+}

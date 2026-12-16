@@ -31,6 +31,24 @@ export default {
     command: ["claude", "-p", "--model", "opus", "--output-format", "json", "--json-schema", "{schema}"],
     resume: ["claude", "--resume", "{session}"],
   },
+  // Address review (⇧F, on your own PR): a headless triage checks each comment others left and drafts a reply
+  // and a fix plan; you decide, then one headless fix run commits the fixes without pushing, and Submit pushes and posts.
+  // Leave `address` out to use the bundled prompts. The triage prompt knows `{url} {head} {diff} {comments} {out}`,
+  // the fix prompt `{url} {head} {plans} {out}`; the commands know `{schema} {url} {out}`, as for `review`.
+  // The triage gets only Read, Grep and Glob, since the comments it reads come from anyone who can comment.
+  // The fix run edits, runs your tests and commits: your Claude settings must allow `git` and your test command,
+  // since a headless run is denied anything that would ask. `resume` (t) opens a run's session; `{session}` is its id.
+  address: {
+    triage: {
+      prompt: "Check each comment in {comments} against the code and answer in the schema you are given.",
+      command: ["claude", "-p", "--model", "opus", "--output-format", "json", "--json-schema", "{schema}", "--tools", "Read,Grep,Glob", "--allowedTools", "Read,Grep,Glob"],
+    },
+    fix: {
+      prompt: "Apply each plan in {plans} test-first, fold the fixes into their commits, never push, and answer in the schema you are given.",
+      command: ["claude", "-p", "--model", "opus", "--output-format", "json", "--json-schema", "{schema}"],
+    },
+    resume: ["claude", "--resume", "{session}"],
+  },
   // ⏎ on a finding opens its file in this editor, in the PR's worktree. `{path}` is absolute.
   // Leave it out (null) and ⏎ says how to set it.
   editor: ["zed", "{path}:{line}"],

@@ -3,8 +3,11 @@ import { v_flex, h_flex, ScrollHandle, TextView, TextareaState, Textarea, InputS
 import { theme, settings, nextCommand, props, shared, setShared, closeOverlay, openOverlay, notify, setBadge, run, spaces, panes, checking, window, appHome, home, readTextFile } from "herdr";
 import { config, configure, listingOf } from "./settings.js";
 import { fill, fitsRead, resultOf, statusOf, opens, nearOf, readyUnseen, spanOf, DEMO_REVIEWS } from "./review.js";
-import { pullOf, launch, runFiles, alive, stop, headOf } from "./runs.js";
+import { pullOf, launch, runFiles, alive, stop, headOf, addressInput, worktreeState } from "./runs.js";
+import { commentsOf, triageOf, fixOf, blockedOf, addressStatusOf, addressOpens, canAddress, DEMO_ADDRESS } from "./address.js";
+import { prefillOf } from "./answers.js";
 import { Review } from "./review-view.js";
+import { Address } from "./address-view.js";
 import { load, detail, reply, resolve, approve, merge, worktreeFor, spaceAt, treesOf, SOURCES, DEMO, DEMO_DETAIL, DEMO_ARCHIVED } from "./data.js";
 import { ageOf, alertsOf, unreadOf, matching, tokenOf, urlFor, stamped, changedSince, whatChanged, nextChanged, pillSays, archivedNow, apart, toggled, diffOf, itemAt } from "./needs.js";
 import { afterRefresh, checksShown, carried, due, stampOf, commentsHeading, commentIds } from "./details.js";
@@ -61,21 +64,59 @@ function handoffOf(item) {
 
 const DIALOG = { mod: "prs", kind: "dialog", width: 0.92, height: 0.85 };
 const SCAN_MS = 15000;
-const running = () => Object.values(shared("prs.reviews") ?? {}).some((r) => r.status === "running");
+// Each kind of headless run: the shared key that indexes it, its folder, schema and settings, the input files read
+// back beside its outputs, how a finished run reads, and its "ready" toast. `toast.command` is the action's prefix.
+const KINDS = {
+  review: {
+    name: "review", key: "prs.reviews", folder: "reviews", schema: "review.schema.json", settings: () => config.review, inputs: [],
+    read: (files) => {
+      const got = resultOf(files);
+      return got.ok ? { ok: true, counts: { findings: got.review.findings.length, pointers: got.review.pointers.length, unreadable: got.unreadable }, session: got.session } : got;
+    },
+    toast: { ready: "Review ready", command: "review" },
+  },
+  triage: {
+    name: "triage", key: "prs.address", folder: "address", schema: "triage.schema.json", settings: () => config.address.triage, inputs: ["comments.json"],
+    read: (files, inputs) => {
+      const got = triageOf(files, inputs["comments.json"] ?? []);
+      if (!got.ok) return got;
+      const choices = got.triage.items.map((i) => prefillOf(i).choice);
+      const counts = { comments: choices.length, fix: choices.filter((c) => c === "fix").length, reply: choices.filter((c) => c === "reply").length, unreadable: got.unreadable, unanswered: got.unanswered };
+      return { ok: true, counts, session: got.session };
+    },
+    toast: { ready: "Triage ready", command: "address" },
+  },
+  fix: {
+    name: "fix", key: "prs.address", folder: "address", schema: "fix.schema.json", settings: () => config.address.fix, inputs: ["plans.json"],
+    read: (files, inputs) => {
+      const got = fixOf(files, inputs["plans.json"]?.plans ?? []);
+      if (!got.ok) return got;
+      const fixed = got.report.items.filter((i) => i.status === "fixed").length;
+      return { ok: true, counts: { fixed, notFixed: got.report.items.length - fixed, passed: got.report.tests.passed }, session: got.session };
+    },
+    extra: async (r) => ({ fixed: await headOf(r.worktree) }),
+    toast: { ready: "Fixes ready", command: "address" },
+  },
+};
+const RUN_KEYS = [...new Set(Object.values(KINDS).map((k) => k.key))];
+const running = () => RUN_KEYS.some((key) => Object.values(shared(key) ?? {}).some((r) => r.status === "running"));
 
-// A running review's next `prs.reviews` entry once its agent stopped: ready with its counts, or failed with the reason.
+// A running run's next index entry once its agent stopped: ready with its counts, or failed with the reason.
 // Null while the agent still runs.
-async function endOf(r) {
+async function endOf(r, kind) {
   try {
     let files = await runFiles(r.dir);
     if (files.code === null) {
       if (await alive(r.pid, r.dir)) return null;
       files = await runFiles(r.dir);
     }
-    const got = files.code === null ? { ok: false, reason: "stopped before it finished", session: null } : resultOf(files);
-    return got.ok
-      ? { ...r, status: "ready", finished: Date.now(), session: got.session, counts: { findings: got.review.findings.length, pointers: got.review.pointers.length, unreadable: got.unreadable } }
-      : { ...r, status: "failed", finished: Date.now(), reason: got.reason, session: got.session };
+    if (files.code === null) return { ...r, status: "failed", finished: Date.now(), reason: "stopped before it finished", session: null };
+    const inputs = {};
+    for (const name of kind.inputs) inputs[name] = JSON.parse((await readTextFile(`${r.dir}/${name}`)) ?? "null");
+    const got = kind.read(files, inputs);
+    if (!got.ok) return { ...r, status: "failed", finished: Date.now(), reason: got.reason, session: got.session };
+    const extra = kind.extra ? await kind.extra(r) : {};
+    return { ...r, status: "ready", finished: Date.now(), session: got.session, counts: got.counts, ...extra };
   } catch (e) {
     return { ...r, status: "failed", finished: Date.now(), reason: String(e?.message ?? e), session: null };
   }
@@ -134,6 +175,16 @@ export default class Prs extends View {
       this.handle = cx.focus_handle();
       this.handle.focus();
       this.review = new Review(this, p.review, this.demo);
+      if (this.demo) return this.review.init(cx);
+      cx.timer.after(600, () => this.handle.focus());
+      this.start(cx, (cx) => this.review.init(cx));
+      return;
+    }
+    // The address dialog takes the review dialog's place: `this.review` is whichever dialog this window draws.
+    if (p.address) {
+      this.handle = cx.focus_handle();
+      this.handle.focus();
+      this.review = new Address(this, p.address, this.demo);
       if (this.demo) return this.review.init(cx);
       cx.timer.after(600, () => this.handle.focus());
       this.start(cx, (cx) => this.review.init(cx));
@@ -214,25 +265,28 @@ export default class Prs extends View {
     cx.notify();
   }
 
-  // `review-<token>` (the "Review ready" toast) names a pull request by its review, which can outlive its row.
-  reviewed(command) {
-    if (!command.startsWith("review-")) return null;
-    return urlFor(command.slice(7), Object.keys(shared("prs.reviews") ?? {}).map((url) => ({ url })));
+  // `review-<token>` and `address-<token>` (the "ready" toasts) name a pull request by its run, which can outlive its row.
+  commandedOf(command) {
+    const kind = ["review", "address"].find((k) => command.startsWith(`${k}-`));
+    if (!kind) return null;
+    const key = kind === "review" ? "prs.reviews" : "prs.address";
+    const url = urlFor(command.slice(kind.length + 1), Object.keys(shared(key) ?? {}).map((url) => ({ url })));
+    return url ? { kind, url } : null;
   }
 
   shown(command) {
-    const review = this.reviewed(command);
-    if (review) return openOverlay({ ...DIALOG, props: { review, alone: true } });
+    const run = this.commandedOf(command);
+    if (run) return openOverlay({ ...DIALOG, props: { [run.kind]: run.url, alone: true } });
     if (!command.startsWith("show")) return;
     const url = urlFor(command.slice(5), shared("prs.data")?.items ?? []);
     openOverlay(url ? { ...DIALOG, props: { select: url } } : DIALOG);
   }
 
   picked(command) {
-    const review = this.reviewed(command);
-    if (review) {
+    const run = this.commandedOf(command);
+    if (run) {
       setShared("prs.shown", Date.now());
-      return openOverlay({ ...DIALOG, props: { review } });
+      return openOverlay({ ...DIALOG, props: { [run.kind]: run.url } });
     }
     if (!command.startsWith("show")) return;
     setShared("prs.shown", Date.now());
@@ -340,12 +394,21 @@ export default class Prs extends View {
   dock() {
     const d = shared("prs.data");
     const alerts = (shared("prs.opened") ?? 0) > (d?.at ?? 0) ? 0 : d?.unread?.length ?? 0;
-    const n = alerts + readyUnseen(shared("prs.reviews"), shared("prs.drafts"));
+    const n = alerts + readyUnseen(shared("prs.reviews"), shared("prs.drafts")) + readyUnseen(shared("prs.address"), shared("prs.answers"));
     setBadge(n ? String(n) : null);
   }
 
   reviews() {
     return this.demo ? DEMO_REVIEWS : shared("prs.reviews") ?? {};
+  }
+
+  // A pull request's `prs.address` entry: its latest triage or fix run.
+  addressEntryOf(url) {
+    return (this.demo ? DEMO_ADDRESS : shared("prs.address") ?? {})[url] ?? null;
+  }
+
+  answersOf(url) {
+    return this.demo ? null : shared("prs.answers")?.[url] ?? null;
   }
 
   // A pull request's `prs.reviews` entry, `posted` when the person posted this run's review.
@@ -355,27 +418,30 @@ export default class Prs extends View {
     return r && posted?.run === r.run ? { ...r, posted } : r ?? null;
   }
 
-  // The only writer of `prs.reviews`; read at write time, as `look()` does for `prs.data`.
-  track(updates) {
-    setShared("prs.reviews", { ...shared("prs.reviews"), ...updates });
+  // The only writer of each run index (`prs.reviews`, `prs.address`); read at write time, as `look()` does for `prs.data`.
+  track(key, updates) {
+    setShared(key, { ...shared(key), ...updates });
   }
 
-  // Reads the folder of each running review: finished ones become ready or failed, and a ready one toasts once.
+  // Reads the folder of each running run: finished ones become ready or failed, and a ready one toasts once.
   scan(cx) {
     if (this.demo || this.scanning) return;
-    const mine = Object.entries(shared("prs.reviews") ?? {}).filter(([, r]) => r.status === "running");
+    const mine = RUN_KEYS.flatMap((key) => Object.entries(shared(key) ?? {}).filter(([, r]) => r.status === "running").map(([url, r]) => [key, url, r]));
     if (!mine.length) return this.dock();
     this.scanning = true;
     cx.spawn(async (cx) => {
-      for (const [url, r] of mine) {
-        const next = await endOf(r);
+      for (const [key, url, r] of mine) {
+        const kind = KINDS[r.kind ?? "review"];
+        const next = await endOf(r, kind);
         if (!next) continue;
-        const now = shared("prs.reviews")?.[url];
+        const now = shared(key)?.[url];
         if (now?.status !== "running" || now.run !== r.run) continue;
-        this.track({ [url]: next });
+        this.track(key, { [url]: next });
         if (next.status !== "ready") continue;
         const item = (shared("prs.data")?.items ?? []).find((i) => i.url === url);
-        notify({ title: item ? `Review ready: #${item.number} ${item.title}` : `Review ready: ${url}`, body: item?.repo ?? "", level: "success", action: { name: `prs.review-${tokenOf(url)}` } });
+        const { ready, command } = kind.toast;
+        const title = item ? `${ready}: #${item.number} ${item.title}` : `${ready}: ${url}`;
+        notify({ title, body: item?.repo ?? "", level: "success", action: { name: `prs.${command}-${tokenOf(url)}` } });
       }
       this.scanning = false;
       this.dock();
@@ -398,7 +464,7 @@ export default class Prs extends View {
     const again = { "review-tree": "reviews anyway", "review-stop": "stops it" };
     const ask = (kind, say) => { this.confirm = { kind, url: item.url, item, ok: { ...ok, [kind]: true }, aside, say: `${say}  ·  ${shift()}R again ${again[kind] ?? "starts the review"}  ·  esc cancel` }; };
     if (entry?.status === "running") {
-      return ok["review-stop"] ? this.stopReview(item, entry, cx) : ask("review-stop", `Reviewing #${item.number} · ${spanOf(Date.now() - entry.started)}. Stop it?`);
+      return ok["review-stop"] ? this.stopRun("prs.reviews", "Agent review", item, entry, cx) : ask("review-stop", `Reviewing #${item.number} · ${spanOf(Date.now() - entry.started)}. Stop it?`);
     }
     if (aside && !ok["review-aside"]) return ask("review-aside", `Re-run the review of #${item.number}? ${aside} ${aside === 1 ? "draft is" : "drafts are"} set aside for it, to decide again; undecided findings and dropped drafts are not carried over`);
     const near = nearOf(shared("limits.data"), Date.now());
@@ -413,7 +479,7 @@ export default class Prs extends View {
         const at = await headOf(worktree);
         if (at !== head && !ok["review-tree"]) ask("review-tree", `The worktree is at ${String(at).slice(0, 7)}, the pull request at ${head.slice(0, 7)}`);
         else {
-          await this.launchReview(item, worktree, head, patch);
+          await this.launchRun(KINDS.review, item, worktree, head, { "diff.patch": patch });
           // From the list, follow the run in the review dialog; the review dialog follows its own re-run.
           if (!this.review) this.openReview(item);
         }
@@ -425,30 +491,34 @@ export default class Prs extends View {
     });
   }
 
-  // Writes the run's folder, starts the agent on it and records the run as running.
-  async launchReview(item, worktree, head, patch) {
-    const schema = JSON.stringify(JSON.parse(await readTextFile(`${appHome()}/mods/prs/review.schema.json`)));
+  // Writes the run's folder with its `inputs` (`{ <file name>: text }`), starts the agent on it and records the run
+  // as running. The prompt knows each input file as `{<name without extension>}`, its path.
+  async launchRun(kind, item, worktree, head, inputs, entryExtra = {}) {
+    const schema = JSON.stringify(JSON.parse(await readTextFile(`${appHome()}/mods/prs/${kind.schema}`)));
+    const { prompt: asked, command } = kind.settings();
     const started = Date.now();
     const run = String(started);
-    const dir = `${home()}/.local/state/sheep-it/prs/reviews/${tokenOf(item.url)}/${run}`;
+    const dir = `${home()}/.local/state/sheep-it/prs/${kind.folder}/${tokenOf(item.url)}/${run}`;
     const out = `${dir}/out.json`;
-    const prompt = fill(config.review.prompt, { url: item.url, head, out, diff: `${dir}/diff.patch` });
-    const argv = config.review.command.map((a) => fill(a, { schema, url: item.url, out }));
-    const pid = await launch({ dir, worktree, prompt, patch, meta: { url: item.url, head, worktree, started, argv }, argv });
-    this.track({ [item.url]: { run, dir, worktree, head, started, pid, status: "running" } });
+    const files = Object.fromEntries(Object.keys(inputs).map((name) => [name.replace(/\.[^.]*$/, ""), `${dir}/${name}`]));
+    const prompt = fill(asked, { url: item.url, head, out, ...files });
+    const argv = command.map((a) => fill(a, { schema, url: item.url, out }));
+    const pid = await launch({ dir, worktree, prompt, inputs, meta: { url: item.url, head, worktree, started, argv }, argv });
+    this.track(kind.key, { [item.url]: { kind: kind.name, run, dir, worktree, head, started, pid, status: "running", ...entryExtra } });
   }
 
-  // Kills a running review (a hung agent, or a pid another process took after a reboot) and records it as failed.
-  stopReview(item, entry, cx) {
+  // Kills a running run (a hung agent, or a pid another process took after a reboot) and records it as failed in
+  // its index `key`. `what` names the run in the error toast.
+  stopRun(key, what, item, entry, cx) {
     cx.spawn(async (cx) => {
       try {
         await stop(entry.pid, entry.dir);
       } catch (e) {
-        notify({ title: `Agent review for #${item.number} did not stop`, body: String(e?.message ?? e), level: "error" });
+        notify({ title: `${what} for #${item.number} did not stop`, body: String(e?.message ?? e), level: "error" });
         return;
       }
-      const now = shared("prs.reviews")?.[item.url];
-      if (now?.status === "running" && now.run === entry.run) this.track({ [item.url]: { ...now, status: "failed", finished: Date.now(), reason: "stopped by you", session: null } });
+      const now = shared(key)?.[item.url];
+      if (now?.status === "running" && now.run === entry.run) this.track(key, { [item.url]: { ...now, status: "failed", finished: Date.now(), reason: "stopped by you", session: null } });
       this.dock();
       cx.notify();
     });
@@ -458,6 +528,83 @@ export default class Prs extends View {
   agent(item, cx) {
     if (opens(this.entryOf(item?.url))) return this.openReview(item);
     this.startReview(item, cx);
+  }
+
+  openAddress(item) {
+    if (item) openOverlay({ ...DIALOG, props: { address: item.url, ...(this.demo ? { demo: true } : {}) } });
+  }
+
+  // ⇧F on a row: open a running or ready address review (or a failed fix run), else start a triage.
+  address(item, cx) {
+    if (addressOpens(this.addressEntryOf(item?.url))) return this.openAddress(item);
+    this.startAddress(item, cx);
+  }
+
+  // The worktree's runs that block another: every running entry of both run indexes.
+  runningEntries() {
+    return RUN_KEYS.flatMap((key) => Object.values(shared(key) ?? {}));
+  }
+
+  // Starts a triage of the comments others left on `item`. `ok` holds the confirmations already given with a
+  // second ⇧F; `carried` is how many decisions a re-run carries over (asked for from the address dialog).
+  startAddress(item, cx, ok = {}, carried = 0) {
+    if (!item || this.busy) return;
+    if (this.demo) return (this.note = "Demo rows start nothing");
+    const repo = checkoutOf(item);
+    if (!repo) return (this.note = `No local checkout of ${item.repo} in config.js`);
+    const entry = this.addressEntryOf(item.url);
+    const again = { "address-stop": "stops it", "address-aside": "re-runs the triage" };
+    const ask = (kind, say) => { this.confirm = { kind, url: item.url, item, ok: { ...ok, [kind]: true }, carried, say: `${say}  ·  ${shift()}F again ${again[kind] ?? "starts the triage"}  ·  esc cancel` }; };
+    if (entry?.status === "running") {
+      const doing = entry.kind === "fix" ? "Fixing" : "Triaging";
+      return ok["address-stop"] ? this.stopRun("prs.address", "Address review", item, entry, cx) : ask("address-stop", `${doing} #${item.number} · ${spanOf(Date.now() - entry.started)}. Stop it?`);
+    }
+    if (carried && !ok["address-aside"]) return ask("address-aside", `Re-run the triage of #${item.number}? ${carried} ${carried === 1 ? "decision carries" : "decisions carry"} over, marked to check again`);
+    const near = nearOf(shared("limits.data"), Date.now());
+    if (near && !ok.address) return ask("address", `Claude limits: ${near.names.join(", ")} (${near.age})`);
+    this.busy = `Preparing #${item.number}…`;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      try {
+        const worktree = await worktreeFor(repo, item);
+        const { head, patch } = await pullOf(item.url);
+        if (!fitsRead(patch)) throw new Error("Its diff is over 1 MiB, more than the address dialog can read");
+        const state = await worktreeState(worktree);
+        const blocked = blockedOf({ rebasing: state.rebasing, detached: state.detached, dirty: state.dirty, at: state.head, head, worktree, runs: this.runningEntries(), number: item.number });
+        const comments = blocked ? [] : commentsOf(await addressInput(item.url), shared("prs.data")?.me ?? "");
+        if (blocked) this.note = blocked;
+        else if (!comments.length) this.note = `Nothing to address on #${item.number}`;
+        else {
+          await this.launchRun(KINDS.triage, item, worktree, head, { "diff.patch": patch, "comments.json": JSON.stringify(comments, null, 2) }, { asked: comments.length });
+          // From the list, follow the run in the address dialog; the address dialog follows its own re-run.
+          if (!this.review) this.openAddress(item);
+        }
+      } catch (e) {
+        notify({ title: `Address review for #${item.number} did not start`, body: String(e?.message ?? e), level: "error" });
+      }
+      this.busy = null;
+      cx.notify();
+    });
+  }
+
+  // Starts the fix run on the plans the person approved, in the worktree the triage ran in, at the triage's head.
+  startFix(item, cx, plans) {
+    const triage = this.addressEntryOf(item.url);
+    if (this.busy || triage?.kind !== "triage" || triage.status !== "ready") return;
+    this.busy = `Starting fixes on #${item.number}…`;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      try {
+        const state = await worktreeState(triage.worktree);
+        const blocked = blockedOf({ rebasing: state.rebasing, detached: state.detached, dirty: state.dirty, at: state.head, head: triage.head, worktree: triage.worktree, runs: this.runningEntries(), number: item.number });
+        if (blocked) this.note = blocked;
+        else await this.launchRun(KINDS.fix, item, triage.worktree, triage.head, { "plans.json": JSON.stringify({ plans }, null, 2) }, { triage, asked: plans.length });
+      } catch (e) {
+        notify({ title: `Address review for #${item.number} did not start`, body: String(e?.message ?? e), level: "error" });
+      }
+      this.busy = null;
+      cx.notify();
+    });
   }
 
   done() {
@@ -591,6 +738,7 @@ export default class Prs extends View {
 
   confirmed(c, cx) {
     if (c.kind.startsWith("review")) return this.startReview(c.item, cx, c.ok, c.aside);
+    if (c.kind.startsWith("address")) return this.startAddress(c.item, cx, c.ok, c.carried);
     const item = this.current()?.item;
     if (!item || item.url !== c.url) return;
     if (c.kind === "resolve") this.act("Resolving…", c.url, () => resolve(c.thread), cx);
@@ -641,8 +789,9 @@ export default class Prs extends View {
     if (this.confirm) {
       const c = this.confirm;
       this.confirm = null;
-      const again = c.kind.startsWith("review") ? shifted(e, "r") : c.kind === "resolve" && k === "x";
-      if (again || (k === "enter" && !c.kind.startsWith("review"))) this.confirmed(c, cx);
+      const run = c.kind.startsWith("review") || c.kind.startsWith("address");
+      const again = c.kind.startsWith("review") ? shifted(e, "r") : c.kind.startsWith("address") ? shifted(e, "f") : c.kind === "resolve" && k === "x";
+      if (again || (k === "enter" && !run)) this.confirmed(c, cx);
       if (again || k === "enter" || k === "x" || k === "escape") {
         cx.stop_propagation();
         return cx.notify();
@@ -673,6 +822,7 @@ export default class Prs extends View {
     else if (k === "a") this.handoff(item, cx);
     else if (k === "d") { if (item) cx.open_url(diffOf(item).url); }
     else if (shifted(e, "r")) this.agent(item, cx);
+    else if (shifted(e, "f")) { if (canAddress(item, this.addressEntryOf(item?.url)) && (this.demo || checkoutOf(item))) this.address(item, cx); }
     else if (k === "r") this.again(cx);
     else if (shifted(e, "a")) { if (this.canApprove(item) && !this.busy) this.confirm = { kind: "approve", url: item.url }; }
     else if (shifted(e, "m")) { if (this.canMerge(item) && !this.busy) this.confirm = { kind: "merge", url: item.url }; }
@@ -729,7 +879,8 @@ export default class Prs extends View {
     const i = r.item;
     const [label, color] = REASONS[i.reasons[0]] ?? [i.reasons[0], "dim"];
     const marked = !r.archived && changedSince(i, this.since);
-    const agent = statusOf(this.entryOf(i.url), Date.now());
+    const address = this.addressEntryOf(i.url);
+    const agent = address ? addressStatusOf(address, this.answersOf(i.url), Date.now()) : statusOf(this.entryOf(i.url), Date.now());
     return h_flex().id(`row-${r.id}`).h(26).flex_none().mx(4).px(8).gap(8).items_center().rounded(7).cursor_pointer()
       .when(on, (el) => el.bg(t.selected))
       .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
@@ -750,23 +901,24 @@ export default class Prs extends View {
       .when(i.group === "waiting", (el) => el.child(div().flex_none().w(26).text_right().text_size(11).text_color(t.dim).child(ageOf(i.updatedAt))));
   }
 
-  // An agent review's state as an icon: a spinner while it runs, a pen when ready, `!` when failed, a check once posted.
+  // A run's state as an icon: a spinner while it runs, a pen when ready, `compare` when fixes are ready to check,
+  // `!` when failed, a check once posted.
   glyph(s, size, t) {
     if (s.glyph === "alert") return div().flex_none().text_color(t[s.color]).child("!");
-    const icon = { spinner: "spinner", pen: "square-pen", check: "circle-check" }[s.glyph];
+    const icon = { spinner: "spinner", pen: "square-pen", check: "circle-check", compare: "git-compare" }[s.glyph];
     return svg(`mods/workspace-chrome/${icon}.svg`).size(size).flex_none().text_color(s.glyph === "spinner" ? t.working : t[s.color])
       .when(s.glyph === "spinner", (el) => el.spin(900));
   }
 
-  // The right pane's line about the agent review, with what to do next.
-  agentLine(item, s, t) {
+  // The right pane's line about a run, with what to do next: `act` is the method its action calls (⇧R's or ⇧F's).
+  agentLine(item, s, t, act = "agent") {
     const [what, ...rest] = s.line.split(" · ");
     return h_flex().flex_none().gap(6).items_center().px(10).py(7).rounded(7).bg(t.raised).text_size(11.5).text_color(t.dim)
       .child(this.glyph(s, 12, t))
       .child(div().flex_none().text_color(s.glyph === "alert" ? t.ansi1 : t.foreground).child(what))
       .child(div().flex_1().min_w(0).truncate().child(rest.length ? `· ${rest.join(" · ")}` : ""))
-      .when(Boolean(s.action), (el) => el.child(div().id(`agent-action-${item.url}`).flex_none().cursor_pointer().text_color(t.accent)
-        .on_click((_e, cx) => { this.agent(item, cx); cx.notify(); })
+      .when(Boolean(s.action), (el) => el.child(div().id(`${act}-action-${item.url}`).flex_none().cursor_pointer().text_color(t.accent)
+        .on_click((_e, cx) => { this[act](item, cx); cx.notify(); })
         .child(s.action ?? "")));
   }
 
@@ -780,9 +932,10 @@ export default class Prs extends View {
       .text_size(10).font_semibold().text_color(t.muted).child((who || "?")[0].toUpperCase());
   }
 
-  byline(who, what, at, t) {
+  byline(who, what, at, t, bot = false) {
     return h_flex().gap(8).items_center().child(this.avatar(who, t))
       .child(div().text_size(12).font_semibold().text_color(t.foreground).child(who || "ghost"))
+      .when(bot, (el) => el.child(this.tag("bot", t.dim)))
       .child(div().text_size(11).text_color(t.dim).child(at ? `${what} ${ago(at)}` : what));
   }
 
@@ -836,27 +989,69 @@ export default class Prs extends View {
   card(th, n, url, t) {
     const on = this.zone === "threads" && n === this.thread;
     const open = on || (!th.resolved && !th.outdated);
+    const foot = on && this.replying ? div().flex_none().m(10).rounded(6).border_1().border_color(t.input).bg(t.background).p(6).child(Textarea.new(this.replying)) : null;
+    return this.threadCard(t, th, `${url}-${n}`, { id: `thread-${n}`, on, open, foot });
+  }
+
+  // A review thread as a card: its path, the hunk it sits on and every message. Drawn by the list and the address dialog.
+  // `on` gives it the accent border, `open` false folds it to its header, `at` marks that line of the hunk,
+  // `hint` sits on the header's right in the interface font, and `foot` goes at the bottom, inside the card.
+  threadCard(t, th, key, { id = `thread-${key}`, on = false, open = true, at = null, hint = null, foot = null } = {}) {
     const rows = open ? hunkRows(th.hunk, HUNK_LINES) : [];
     const lang = langOf(th.path);
-    return v_flex().id(`thread-${n}`).flex_none().rounded(8).border_1().border_color(on ? t.accent : t.border).overflow_hidden()
-      .child(this.mono(h_flex().h(30).flex_none().px(10).gap(8).items_center().bg(t.raised).text_size(11.5).text_color(t.muted))
-        .child(div().flex_1().min_w(0).truncate().child(this.plain(`sel-path-${url}-${n}`, `${th.path}${th.line ? `:${th.line}` : ""}`, t.muted)))
-        .when(!open, (el) => el.child(div().flex_none().text_color(t.dim).child(`${th.comments.length} ${th.comments.length === 1 ? "comment" : "comments"}`)))
-        .when(th.resolved, (el) => el.child(this.tag("Resolved", t.ansi2)))
-        .when(th.outdated && !th.resolved, (el) => el.child(this.tag("Outdated", t.dim))))
+    const bar = () => h_flex().h(30).flex_none().px(10).gap(8).items_center().bg(t.raised).text_size(11.5).text_color(t.muted);
+    const named = (el) => el
+      .child(div().flex_1().min_w(0).truncate().child(this.plain(`sel-path-${key}`, `${th.path}${th.line ? `:${th.line}` : ""}`, t.muted)))
+      .when(!open, (el) => el.child(div().flex_none().text_color(t.dim).child(`${th.comments.length} ${th.comments.length === 1 ? "comment" : "comments"}`)))
+      .when(Boolean(th.resolved), (el) => el.child(this.tag("Resolved", t.ansi2)))
+      .when(Boolean(th.outdated && !th.resolved), (el) => el.child(this.tag("Outdated", t.dim)));
+    const head = hint
+      ? bar().child(named(this.mono(h_flex().flex_1().min_w(0).gap(8).items_center()))).child(div().flex_none().text_color(t.dim).child(hint))
+      : named(this.mono(bar()));
+    return v_flex().id(id).flex_none().rounded(8).border_1().border_color(on ? t.accent : t.border).overflow_hidden()
+      .child(head)
       .when(rows.length > 0, (el) => el.child(this.mono(v_flex().flex_none().py(2).border_t(1).border_color(t.border).bg(t.background).text_size(11.5))
-        .children(rows.map((row) => this.codeRow(row, lang, t)))))
+        .children(rows.map((row) => this.codeRow(row, lang, t, at === null ? null : row.new === at)))))
       .when(open, (el) => el.children(th.comments.map((c, m) => v_flex().flex_none().px(10).py(8).gap(4).border_t(1).border_color(t.border)
-        .child(this.byline(c.author, "commented", c.at, t))
-        .child(div().pl(28).child(this.prose(`md-${url}-${n}-${m}`, c.body ?? "", t, lang))))))
-      .when(on && Boolean(this.replying), (el) => el.child(div().flex_none().m(10).rounded(6).border_1().border_color(t.input).bg(t.background).p(6)
-        .child(Textarea.new(this.replying))));
+        .child(this.byline(c.author, "commented", c.at, t, Boolean(c.bot)))
+        .child(div().pl(28).child(this.prose(`md-${key}-${m}`, c.body ?? "", t, lang))))))
+      .when(Boolean(foot), (el) => el.child(foot));
   }
 
   box(id, who, what, at, body, t) {
     return v_flex().flex_none().rounded(8).border_1().border_color(t.border).overflow_hidden()
       .child(h_flex().h(32).flex_none().px(10).items_center().bg(t.raised).border_b(1).border_color(t.border).child(this.byline(who, what, at, t)))
       .child(div().px(12).py(10).child(this.prose(id, body, t)));
+  }
+
+  // The header of the agent review and address review dialogs: what the dialog is, the pull request, and `by` on the right.
+  // `steps`, when given, sits between the pull request and `by`.
+  dialogHead(t, title, item, by, steps = null) {
+    return h_flex().flex_none().px(14).py(10).gap(12).items_center().border_b(1).border_color(t.border)
+      .child(image("mods/prs/sheep.png").size(28).flex_none())
+      .child(div().flex_none().text_size(14).font_semibold().text_color(t.foreground).child(title))
+      .child(h_flex().flex_1().min_w(0).gap(8).items_center().text_size(14)
+        .child(div().flex_none().text_color(t.ansi2).child(`#${item.number}`))
+        .child(div().min_w(0).truncate().text_color(t.muted).child(item.title ? `${item.repo.split("/").pop()} · ${item.title}` : item.repo)))
+      .when(Boolean(steps), (el) => el.child(steps))
+      .child(div().flex_none().text_size(11).text_color(t.dim).child(by));
+  }
+
+  // A dialog's footer: what it says (`{ text, warn }`, warn drawn as a question), else its keys and esc.
+  keyFooter(t, said, keys) {
+    return h_flex().h(28).flex_none().px(14).items_center().border_t(1).border_color(t.border).text_size(11)
+      .text_color(this.busy ? t.working : this.confirm || said?.warn ? t.ansi3 : t.dim)
+      .child(said ? said.text : h_flex().flex_1().min_w(0).gap(14).items_center()
+        .child(h_flex().flex_1().min_w(0).gap(14).overflow_hidden().children(keys.map(([k, label]) => h_flex().flex_none().gap(5).child(div().text_color(t.muted).child(k)).child(label))))
+        .child(h_flex().flex_none().gap(5).child(div().text_color(t.muted).child("esc")).child(this.alone ? "close" : "back")));
+  }
+
+  // A dialog's body while its run is not ready: the glyph and title, then what is going on.
+  runPane(t, glyph, title, says) {
+    return v_flex().flex_1().min_h(0).p(14).gap(8).text_size(12.5)
+      .child(h_flex().flex_none().gap(8).items_center().child(glyph)
+        .child(div().flex_none().text_size(15.5).font_semibold().text_color(t.foreground).child(String(title ?? "").split("\n")[0].replace(/`/g, ""))))
+      .child(div().flex_none().text_color(t.dim).child(says));
   }
 
   detail(row, t) {
@@ -873,6 +1068,7 @@ export default class Prs extends View {
     const name = (id, text) => this.copyable(this.mono(div().flex_none().px(6).rounded(5).bg(t.raised).text_size(11).text_color(t.accent)).hover((s) => s.text_color(t.foreground)).child(text), id, text);
     const ids = commentIds(d.comments);
     const agent = statusOf(this.entryOf(i.url), Date.now());
+    const addressed = addressStatusOf(this.addressEntryOf(i.url), this.answersOf(i.url), Date.now());
     return pane
       .child(h_flex().flex_none().gap(8).items_start()
         .child(div().flex_1().min_w(0).text_size(15.5).font_semibold().text_color(t.foreground).child(this.plain(`sel-title-${i.url}`, i.title, t.foreground)))
@@ -897,6 +1093,7 @@ export default class Prs extends View {
         .when(checksShown(d.checks).length > 0, (el) => el.child(div().text_color(t.dim).child("Checks")))
         .children(checksShown(d.checks).map((c) => h_flex().gap(4).child(div().text_color(t[CI[c.state][1]]).child(CI[c.state][0])).child(c.label))))
       .when(Boolean(agent), (el) => el.child(this.agentLine(i, agent, t)))
+      .when(Boolean(addressed), (el) => el.child(this.agentLine(i, addressed, t, "address")))
       .when(Boolean(row.archived), (el) => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child("Archived: hidden until something changes · x lists it again")))
       .when(!row.archived && changedSince(i, this.since), (el) => el.child(h_flex().flex_none().gap(6).items_center().text_size(11.5).text_color(t.dim)
         .child(div().size(6).flex_none().rounded_full().bg(t.accent))
@@ -961,8 +1158,11 @@ export default class Prs extends View {
     const agent = item && this.entryOf(item.url);
     const review = opens(agent) ? "open review" : !(this.demo || checkoutOf(item)) ? null
       : agent?.status === "failed" ? "retry review" : "agent review";
+    const addressed = item && this.addressEntryOf(item.url);
+    const address = !(item && canAddress(item, addressed) && (this.demo || checkoutOf(item))) ? null
+      : addressOpens(addressed) ? "open address review" : addressed?.status === "failed" ? "retry address review" : "address review";
     const keys = [item && (checkoutOf(item) ? ["⏎", "worktree"] : ["⏎", "browser"]), listed && ["j k", "move"], this.threadsOf(item?.url).length && ["l", "threads"],
-      handoff && ["a", `${handoff[1]} with ${config.agent[0]}`], item && review && [`${shift()}R`, review],
+      handoff && ["a", `${handoff[1]} with ${config.agent[0]}`], item && review && [`${shift()}R`, review], address && [`${shift()}F`, address],
       this.canApprove(item) && [`${shift()}A`, "approve"], this.canMerge(item) && [`${shift()}M`, "merge"],
       listed && item && (archivedNow(item, this.marks()) ? ["x", "list again"] : ["x", "archive"]),
       listed && apart(this.data()?.items ?? [], this.marks()).open.some((i) => changedSince(i, this.since)) && ["n", "next changed"],

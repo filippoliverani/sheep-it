@@ -67,8 +67,9 @@ function reviewOf(answer) {
   return { review: { explanation: answer.explanation, summary: answer.summary, verdict: answer.verdict, body: answer.body, findings, pointers }, unreadable };
 }
 
-// A finished run's files (strings, or null when absent) read into the review, or the reason there is none.
-export function resultOf({ code, stdout, stderr, out }) {
+// A finished run's files (strings, or null when absent) read into the agent's answer, or the reason there is none.
+// `none` is the reason when the agent finished without an answer; each run kind names what it expected.
+export function answerOf({ code, stdout, stderr, out }, none = "The agent returned no review: no structured_output and no {out} file") {
   const json = parsed(stdout);
   const said = json && typeof json === "object" ? json : null;
   const session = typeof said?.session_id === "string" ? said.session_id : null;
@@ -76,9 +77,16 @@ export function resultOf({ code, stdout, stderr, out }) {
   if (exit !== "0") return { ok: false, reason: text(said?.result).trim() || lastLine(stderr) || `the agent exited with ${exit || "no code"}`, session };
   if (said?.is_error) return { ok: false, reason: text(said.result).trim() || text(said.subtype) || "the agent reported an error", session };
   const answer = said?.structured_output ?? parsed(out);
-  if (!answer) return { ok: false, reason: "The agent returned no review: no structured_output and no {out} file", session };
-  const { review, unreadable, reason } = reviewOf(answer);
-  return review ? { ok: true, review, session, unreadable } : { ok: false, reason, session };
+  if (!answer) return { ok: false, reason: none, session };
+  return { ok: true, answer, session };
+}
+
+// A finished run's files read into the review, or the reason there is none.
+export function resultOf(files) {
+  const got = answerOf(files);
+  if (!got.ok) return got;
+  const { review, unreadable, reason } = reviewOf(got.answer);
+  return review ? { ok: true, review, session: got.session, unreadable } : { ok: false, reason, session: got.session };
 }
 
 // `<1m`, `4m`, `2h`: how long ago, or for how long.

@@ -11,7 +11,7 @@ Four packages in Herdr's sharing format. Each has its mods under `mods/`, a `REC
 | Package | Mods | What it does |
 |---|---|---|
 | [`work/`](work/RECIPE.md) | `work` | Tickets from your issue tracker, pull requests, worktrees and spaces in one list. Starts a ticket in a new worktree with an agent. |
-| [`prs/`](prs/RECIPE.md) | `prs` | Pull requests split into "Needs me" and "Waiting on others", with review threads, reply, resolve, approve and merge. Archive one and it stays out of the list until something changes on it. `⇧R` runs an agent review in its worktree in the background and shows it while it runs. You keep, edit or drop its draft comments and post one review. A status-row copy polls and posts alerts. |
+| [`prs/`](prs/RECIPE.md) | `prs` | Pull requests split into "Needs me" and "Waiting on others", with review threads, reply, resolve, approve and merge. Archive one and it stays out of the list until something changes on it. `⇧R` runs an agent review in its worktree in the background and shows it while it runs. You keep, edit or drop its draft comments and post one review. `⇧F` on your own pull request answers your reviewers. An agent checks each comment, you pick fix, reply or skip, another agent folds the fixes into their commits and runs the tests, and one Submit pushes, replies and asks for a new review. A status-row copy polls and posts alerts. |
 | [`worktrees/`](worktrees/RECIPE.md) | `worktree-support`, `worktree-actions`, `worktree-new`, `worktree-tabs`, `worktree-new-menu`, `worktree-chrome` | Worktrees made by worktrunk as spaces: a sidebar that lists them under their repo, a menu, and a New worktree dialog. |
 | [`limits/`](limits/RECIPE.md) | `limits` | Claude's plan limits on one key: each session and weekly limit with a bar, its percentage and reset time, and whether usage credits are on. |
 
@@ -24,7 +24,7 @@ Four packages in Herdr's sharing format. Each has its mods under `mods/`, a `REC
 | Plugin | What it does |
 |---|---|
 | [`plugins/work`](plugins/work/README.md) | The `work` list in a popup: go to, start or move a ticket, a `$ticket` token on each workspace in the sidebar, and an action that opens it on the focused workspace's ticket. |
-| [`plugins/prs`](plugins/prs/README.md) | The `prs` list in a popup, with review threads, reply, resolve, approve, merge and archive; alerts as Herdr toasts; `$pr`, `$pr_state`, `$ci` and `$review` tokens in the sidebar; and an action that opens it on the focused workspace's pull request. |
+| [`plugins/prs`](plugins/prs/README.md) | The `prs` list in a popup, with review threads, reply, resolve, approve, merge and archive. Alerts come as Herdr toasts, the sidebar gets `$pr`, `$pr_state`, `$ci` and `$review` tokens, and an action opens it on the focused workspace's pull request. |
 | [`plugins/worktrees`](plugins/worktrees/README.md) | A New worktree popup that makes or reuses a worktrunk worktree and opens its workspace. Herdr's own sidebar groups worktrees under their repo. |
 | [`plugins/limits`](plugins/limits/README.md) | Claude's plan limits in a popup, the same rows as the `limits` mod. |
 
@@ -37,9 +37,9 @@ Each package works alone. Together, `worktrees` shows ticket keys from `work`, a
 - Optional: `acli` (the Atlassian CLI, logged in), only for the Jira tracker in the `work` mod. The Linear tracker needs a personal API key and no program
 - For the plugins: `node` 22.15 or later and `fzf` 0.59 or later
 - `node` also runs the tests
-- Claude Code signed in (for `limits`)
+- Claude Code signed in, for `limits` and for the agent and address reviews in `prs`
 
-The mods run programs and reach the network: they call `git`, `gh`, `wt` and `acli` on your machine, open links in your browser, `work` calls Linear's API when the Linear tracker is configured, and `limits` reads Claude Code's sign-in token (from the macOS Keychain, else `~/.claude/.credentials.json`) and sends it to `api.anthropic.com` only. Replying, resolving, approving, merging and moving a ticket write to GitHub and your issue tracker.
+The mods run programs and reach the network: they call `git`, `gh`, `wt` and `acli` on your machine, open links in your browser, `work` calls Linear's API when the Linear tracker is configured, and `limits` reads Claude Code's sign-in token (from the macOS Keychain, else `~/.claude/.credentials.json`) and sends it to `api.anthropic.com` only. Replying, resolving, approving, merging and moving a ticket write to GitHub and your issue tracker. The address review's Submit force-pushes your branch, posts replies and a comment, and asks for reviews, each only after a second key. Its triage agent reads comments anyone can write, so it runs with read-only tools.
 
 Built and used on macOS. The Linux paths (`xdg-open`, the `Ctrl` key labels) are untested, and the `keys.json` files bind macOS `cmd` keys: pick other keys when merging them elsewhere.
 
@@ -80,7 +80,7 @@ In `work`, `trackers` lists where tickets come from and `repos` the local checko
 
 Projects are not configured. The list shows the Jira projects and Linear teams of your open assigned tickets, discovered from the trackers.
 
-In `prs`, `projects` lists the repos to look at, each with its local checkout or `null`. A pull request of a repo with no checkout opens in the browser, and it gets no worktree and no agent review (`⇧R`). The agent review needs no settings: leave `review` out to use the bundled prompt and `claude -p`. Set `editor` to open a finding's file from the review.
+In `prs`, `projects` lists the repos to look at, each with its local checkout or `null`. A pull request of a repo with no checkout opens in the browser, and it gets no worktree and no agent review (`⇧R`). The agent review needs no settings: leave `review` out to use the bundled prompt and `claude -p`. The address review (`⇧F`) needs none either, and an optional `address` block overrides its prompts and commands. Its fix run edits files and runs your tests under your Claude default mode, so check that mode allows both (the recipe has the details). Set `editor` to open a finding's file from the review.
 
 The `work` and `prs` plugins each read a `config.js` in their mod's format, from the plugin's config directory (`herdr plugin config-dir sheep-it.work` or `sheep-it.prs` prints it). Copy the plugin's `config.example.js` there, or link the mod's `config.js` there so the mod and the plugin read one file. Each plugin's README has the commands, its keys and its sidebar tokens.
 
@@ -103,7 +103,7 @@ herdr plugin link "$PWD/plugins/work"
 herdr plugin link "$PWD/plugins/prs"
 herdr plugin link "$PWD/plugins/worktrees"
 herdr plugin link "$PWD/plugins/limits"
-sh scripts/sync.sh   # copies Herdr's new-menu for worktree-new-menu to extend; run it again after a Herdr update
+sh scripts/sync.sh   # copies Herdr's new-menu for worktree-new-menu to extend, run it again after a Herdr update
 ```
 
 Then merge each package's `keys.json` into `~/.config/herdr-app/keys.json`.

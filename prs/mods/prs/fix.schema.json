@@ -1,0 +1,33 @@
+{
+  "title": "Report of a fix run on a pull request",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["summary", "comments", "tests"],
+  "properties": {
+    "summary": { "type": "string", "description": "What the run changed, in a few sentences." },
+    "comments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "status", "summary", "files"],
+        "properties": {
+          "id": { "type": "string", "description": "The id of the fix plan, as given." },
+          "status": { "type": "string", "enum": ["fixed", "not-fixed"] },
+          "summary": { "type": "string", "description": "What changed for it, or why it was not fixed." },
+          "files": { "type": "array", "items": { "type": "string" }, "description": "Paths changed for it, from the repository root." }
+        }
+      }
+    },
+    "tests": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["command", "passed", "output"],
+      "properties": {
+        "command": { "type": "string", "description": "The last test command run." },
+        "passed": { "type": "boolean" },
+        "output": { "type": "string", "description": "The last lines of its output." }
+      }
+    }
+  }
+}
