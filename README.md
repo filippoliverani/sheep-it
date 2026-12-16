@@ -11,7 +11,7 @@ Four packages in Herdr's sharing format. Each has its mods under `mods/`, a `REC
 | Package | Mods | What it does |
 |---|---|---|
 | [`work/`](work/RECIPE.md) | `work` | Tickets from your issue tracker, pull requests, worktrees and spaces in one list. Starts a ticket in a new worktree with an agent. |
-| [`prs/`](prs/RECIPE.md) | `prs` | Pull requests split into "Needs me" and "Waiting on others", with review threads, reply, resolve, approve and merge. Archive one and it stays out of the list until something changes on it. A status-row copy polls and posts alerts. |
+| [`prs/`](prs/RECIPE.md) | `prs` | Pull requests split into "Needs me" and "Waiting on others", with review threads, reply, resolve, approve and merge. Archive one and it stays out of the list until something changes on it. `⇧R` runs an agent review in its worktree in the background and shows it while it runs. You keep, edit or drop its draft comments and post one review. A status-row copy polls and posts alerts. |
 | [`worktrees/`](worktrees/RECIPE.md) | `worktree-support`, `worktree-actions`, `worktree-new`, `worktree-tabs`, `worktree-new-menu`, `worktree-chrome` | Worktrees made by worktrunk as spaces: a sidebar that lists them under their repo, a menu, and a New worktree dialog. |
 | [`limits/`](limits/RECIPE.md) | `limits` | Claude's plan limits on one key: each session and weekly limit with a bar, its percentage and reset time, and whether usage credits are on. |
 
@@ -79,6 +79,8 @@ In `work`, `trackers` lists where tickets come from and `repos` the local checko
 - Leave `trackers` empty to list pull requests and worktrees only.
 
 Projects are not configured. The list shows the Jira projects and Linear teams of your open assigned tickets, discovered from the trackers.
+
+In `prs`, `projects` lists the repos to look at, each with its local checkout or `null`. A pull request of a repo with no checkout opens in the browser, and it gets no worktree and no agent review (`⇧R`). The agent review needs no settings: leave `review` out to use the bundled prompt and `claude -p`. Set `editor` to open a finding's file from the review.
 
 The `work` and `prs` plugins each read a `config.js` in their mod's format, from the plugin's config directory (`herdr plugin config-dir sheep-it.work` or `sheep-it.prs` prints it). Copy the plugin's `config.example.js` there, or link the mod's `config.js` there so the mod and the plugin read one file. Each plugin's README has the commands, its keys and its sidebar tokens.
 

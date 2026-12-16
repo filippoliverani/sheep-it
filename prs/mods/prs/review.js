@@ -1,0 +1,182 @@
+// The agent review's contract: the command it runs, the answer it reads back, and what the list says about a run.
+// Imports neither `herdr` nor `gpui-kit`, so its rules run under node.
+
+// Each `{name}` of `vars` becomes its value; other braces stay (a schema or a prompt has its own).
+// One argv element in, one out: a title or URL cannot split into more arguments.
+export function fill(text, vars) {
+  return text.replace(/\{(\w+)\}/g, (all, name) => (Object.hasOwn(vars, name) ? String(vars[name]) : all));
+}
+
+// Starts the agent in the background and returns at once: `exec` is capped at 10 minutes and dies with its copy.
+// `set -m` puts the run in its own process group, so it outlives the dialog, a reload and the app (probe A1).
+// `code` is renamed into place, so it is never read half-written.
+export const LAUNCH = `dir=$1; shift
+set -m
+( "$@" < "$dir/prompt.txt" > "$dir/stdout.json" 2> "$dir/stderr.txt"
+  echo $? > "$dir/code.tmp" && mv "$dir/code.tmp" "$dir/code" ) < /dev/null > /dev/null 2>&1 &
+echo $! > "$dir/pid"`;
+
+export function launchOf(dir, argv) {
+  return { cmd: "sh", args: ["-c", LAUNCH, "sh", dir, ...argv] };
+}
+
+// A run's subshell keeps the launcher's arguments, its folder among them: `ps` names them, empty when the pid is gone.
+export const probeOf = (pid) => ({ cmd: "ps", args: ["-ww", "-o", "args=", "-p", String(pid)] });
+
+// Whether `ps` output names the run in `dir`. A pid reused by another process (after a reboot) does not,
+// and neither does a run whose folder only starts with `dir`.
+export function isRun(ps, dir) {
+  return ` ${String(ps ?? "").replace(/\s+/g, " ").trim()} `.includes(` ${dir} `);
+}
+
+// Kills the run's process group: `set -m` made the subshell its leader, so the agent goes with it.
+export const stopOf = (pid) => ({ cmd: "kill", args: ["--", `-${pid}`] });
+
+// `readTextFile` reads at most 1 MiB of UTF-8, so a longer diff could not be read back by the review dialog.
+export function fitsRead(text) {
+  let bytes = 0;
+  for (const ch of text) {
+    const c = ch.codePointAt(0);
+    bytes += c < 0x80 ? 1 : c < 0x800 ? 2 : c < 0x10000 ? 3 : 4;
+  }
+  return bytes <= 1024 * 1024;
+}
+
+const parsed = (text) => { try { return JSON.parse(text); } catch { return null; } };
+const lastLine = (text) => String(text ?? "").split("\n").map((l) => l.trim()).filter(Boolean).pop() ?? "";
+const SEVERITY = ["blocking", "should-fix", "nit"];
+const CONFIDENCE = ["confirmed", "plausible"];
+const VERDICT = ["approve", "request-changes", "comment"];
+const text = (v) => (typeof v === "string" ? v : "");
+const placed = (x) => x && typeof x === "object" && typeof x.path === "string" && Number.isInteger(x.line) && x.line >= 1;
+
+// The trust boundary: the agent's answer, checked once. Nothing downstream re-checks its shape.
+function reviewOf(answer) {
+  if (!answer || typeof answer !== "object") return { reason: "The agent's review is not a JSON object" };
+  for (const field of ["explanation", "summary", "body"]) if (typeof answer[field] !== "string") return { reason: `The agent's review has no ${field}` };
+  if (!VERDICT.includes(answer.verdict)) return { reason: `The agent's verdict is ${JSON.stringify(answer.verdict)}, not approve, request-changes or comment` };
+  for (const field of ["findings", "pointers"]) if (!Array.isArray(answer[field])) return { reason: `The agent's ${field} are not a list` };
+  const findings = answer.findings.filter(placed).map((f, n) => ({
+    id: `f${n}`, severity: SEVERITY.includes(f.severity) ? f.severity : "should-fix", confidence: CONFIDENCE.includes(f.confidence) ? f.confidence : "plausible",
+    path: f.path, line: f.line, title: text(f.title), analysis: text(f.analysis), comment: text(f.comment),
+  }));
+  const pointers = answer.pointers.filter(placed).map((p, n) => ({
+    id: `p${n}`, path: p.path, line: p.line, title: text(p.title) || text(p.reason).slice(0, 60).trimEnd(), reason: text(p.reason),
+  }));
+  const unreadable = answer.findings.length - findings.length + answer.pointers.length - pointers.length;
+  return { review: { explanation: answer.explanation, summary: answer.summary, verdict: answer.verdict, body: answer.body, findings, pointers }, unreadable };
+}
+
+// A finished run's files (strings, or null when absent) read into the review, or the reason there is none.
+export function resultOf({ code, stdout, stderr, out }) {
+  const json = parsed(stdout);
+  const said = json && typeof json === "object" ? json : null;
+  const session = typeof said?.session_id === "string" ? said.session_id : null;
+  const exit = String(code ?? "").trim();
+  if (exit !== "0") return { ok: false, reason: text(said?.result).trim() || lastLine(stderr) || `the agent exited with ${exit || "no code"}`, session };
+  if (said?.is_error) return { ok: false, reason: text(said.result).trim() || text(said.subtype) || "the agent reported an error", session };
+  const answer = said?.structured_output ?? parsed(out);
+  if (!answer) return { ok: false, reason: "The agent returned no review: no structured_output and no {out} file", session };
+  const { review, unreadable, reason } = reviewOf(answer);
+  return review ? { ok: true, review, session, unreadable } : { ok: false, reason, session };
+}
+
+// `<1m`, `4m`, `2h`: how long ago, or for how long.
+export function spanOf(ms) {
+  const m = Math.floor(ms / 60000);
+  if (m < 1) return "<1m";
+  return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h`;
+}
+
+export const plural = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
+const firstLine = (text) => String(text ?? "").split("\n").find((l) => l.trim())?.trim() ?? "";
+
+// What the list says about a pull request's agent review: a glyph and count on the row, words on its detail.
+// `entry` is its `prs.reviews` entry, with `posted` from `prs.drafts` added by the caller.
+export function statusOf(entry, now) {
+  if (!entry) return null;
+  if (entry.status === "running") {
+    const span = spanOf(now - entry.started);
+    return { glyph: "spinner", count: span, color: "dim", tip: `Agent review running for ${span}`, line: `Agent review running · ${span}`, action: "Open review" };
+  }
+  if (entry.status === "failed") {
+    const said = `Agent review failed: ${firstLine(entry.reason) || "no reason given"}`;
+    return { glyph: "alert", count: "agent", color: "ansi1", tip: said, line: said, action: "Try again" };
+  }
+  if (entry.posted) {
+    const said = `Agent review posted ${spanOf(now - entry.posted.at)} ago`;
+    return { glyph: "check", count: null, color: "dim", tip: said, line: said, action: "Open review" };
+  }
+  const { findings = 0, pointers = 0, unreadable = 0 } = entry.counts ?? {};
+  const unread = unreadable ? ` · ${plural(unreadable, "item")} unreadable, left out` : "";
+  return {
+    glyph: "pen", count: String(findings), color: "accent",
+    tip: `Agent review ready: ${plural(findings, "finding")}, ${plural(pointers, "pointer")}`,
+    line: `Agent review ready · ${plural(findings, "finding")} · ${plural(pointers, "pointer")} · reviewed ${String(entry.head ?? "").slice(0, 7)} ${spanOf(now - entry.finished)} ago${unread}`,
+    action: "Open review",
+  };
+}
+
+// Whether ⇧R on a row opens the review dialog (a run to follow, or a review to read) rather than starting a run.
+// Stopping a running review happens in that dialog, where its elapsed time and commit are in view.
+export const opens = (entry) => entry?.status === "running" || entry?.status === "ready";
+
+// Same rule as `levelOf` in limits/mods/limits/usage.js; a change there needs this one too.
+const near = (l) => Math.round(l.percent * 10) / 10 >= 80 || (typeof l.severity === "string" && l.severity !== "normal");
+
+// The Claude limits near or past their cap in `limits.data`, with how old that look is; null when none or no data.
+export function nearOf(limits, now) {
+  const names = (limits?.limits ?? []).filter(near).map((l) => `${l.name} ${Math.round(l.percent)}%`);
+  if (!names.length) return null;
+  const at = limits.got ?? limits.at;
+  return { names, age: at ? `${spanOf(now - at)} ago` : "age unknown" };
+}
+
+// Ready reviews whose dialog has not been opened since they finished: they count on the Dock badge.
+export function readyUnseen(reviews, drafts) {
+  return Object.entries(reviews ?? {}).filter(([url, r]) => r.status === "ready" && r.finished > (drafts?.[url]?.opened ?? 0)).length;
+}
+
+// What `claude -p` prints for the demo pull request #1; its on-diff findings sit inside `DEMO_PATCH` (drafts.js).
+export const DEMO_REVIEW = {
+  type: "result",
+  session_id: "demo",
+  structured_output: {
+    explanation: "This changes when an order counts as **settled**. Before, an order was settled as soon as it was paid. Now it also has to have less than 100 in refunds.\n\n"
+      + "The cart's total is computed with `reduce` and rounded to two decimals, so prices with long fractions no longer show as `19.999999`.",
+    summary: "The settled rule is the change that matters, and it has one bug: pending refunds count as if they were paid out. The cart change breaks on an empty cart. The rest is small.",
+    verdict: "request-changes",
+    body: "Thanks, the new rule reads much clearer than the old query. Two things before this can go in: pending refunds, and the empty cart. Details inline.",
+    findings: [
+      { severity: "blocking", confidence: "confirmed", path: "app/models/order.rb", line: 41, title: "A pending refund makes the order unsettled",
+        analysis: "`refunds.sum(:amount)` sums every refund, including ones still `pending`. A refund that is requested but not paid out pushes the total past 100, so `settled?` turns false and `SettleJob` skips the order until the refund clears.",
+        comment: "Should this count only refunds that went through? Something like:\n\n```ruby\nrefunds.completed.sum(:amount) < 100\n```" },
+      { severity: "should-fix", confidence: "confirmed", path: "app/models/cart.rb", line: 16, title: "An empty cart raises on total",
+        analysis: "`[].reduce(:+)` is `nil`, so `.round(2)` raises `NoMethodError` for a cart with no items. The old `sum` returned 0.",
+        comment: "What happens on an empty cart? `reduce(:+)` gives `nil` there. `items.sum(&:price).round(2)` keeps the 0." },
+      { severity: "nit", confidence: "plausible", path: "app/models/order.rb", line: 88, title: "The paid scope is defined twice",
+        analysis: "`scope :paid` already exists at line 88; the query in `settled?` repeats it.",
+        comment: "Could `settled?` use the `paid` scope from line 88?" },
+    ],
+    pointers: [
+      { path: "app/jobs/settle_job.rb", line: 12, title: "Runs once per paid order", reason: "Calls `settled?` for every paid order: the new `refunds` query now runs once per order." },
+      { path: "db/migrate/20261201_add_state_to_orders.rb", line: 7, title: "Default state of existing rows", reason: "Existing rows get `paid` as their default state. Check that matches what is in production." },
+    ],
+  },
+};
+
+// Lines around the demo review's off-diff finding and pointers, which a real review reads from the worktree.
+export const DEMO_FILES = {
+  "app/models/order.rb": { from: 86, lines: ["  def refundable?", "    settled? && created_at > 30.days.ago", "  scope :paid, -> { where(state: :paid) }", "  end", ""] },
+  "app/jobs/settle_job.rb": { from: 10, lines: ["  def perform", "    Order.paid.find_each do |order|", "      order.settle! if order.settled?", "    end", "  end"] },
+  "db/migrate/20261201_add_state_to_orders.rb": { from: 5, lines: ["  def change", "    add_column :orders, :state, :string,", "      null: false, default: \"paid\"", "  end", "end"] },
+};
+
+const LOADED = Date.now();
+
+// `prs.reviews` for the demo rows: #1 ready, #2 running, #8 failed.
+export const DEMO_REVIEWS = {
+  "https://example.com/pr/1": { run: "1", dir: null, worktree: null, head: "c1a2b3c4d5e6", started: LOADED - 20 * 60000, finished: LOADED - 12 * 60000, pid: 0, status: "ready", session: "demo", counts: { findings: 3, pointers: 2, unreadable: 1 } },
+  "https://example.com/pr/2": { run: "2", dir: null, worktree: null, head: "c2", started: LOADED - 4 * 60000, pid: 0, status: "running" },
+  "https://example.com/pr/8": { run: "8", dir: null, worktree: null, head: "c8", started: LOADED - 9 * 60000, finished: LOADED - 2 * 60000, pid: 0, status: "failed", reason: "claude: not signed in", session: null },
+};

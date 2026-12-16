@@ -1,6 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { config, configure, DEFAULTS, listingOf } from "./settings.js";
+import { config, configure, DEFAULTS, listingOf, REVIEW_PROMPT } from "./settings.js";
+import { fill } from "./review.js";
+
+test("the bundled review prompt reads the diff the run saved, not a fresh one", () => {
+  const prompt = fill(REVIEW_PROMPT, { url: "https://example.com/pr/1", head: "c1a2b3c", out: "/runs/1/out.json", diff: "/runs/1/diff.patch" });
+  assert.match(prompt, /\/runs\/1\/diff\.patch/);
+  assert.doesNotMatch(prompt, /gh pr diff/);
+});
 
 test("without config.js the defaults stay and the reason comes back", async () => {
   const why = await configure(() => Promise.reject(new Error("cannot resolve module `./config.js`")));
@@ -22,6 +29,14 @@ test("a config.js that sets some tasks keeps the default for the others", async 
   assert.equal(config.tasks.review, "Look at {url}");
   assert.equal(config.tasks.ci, DEFAULTS.tasks.ci);
   assert.equal(config.tasks.comments, DEFAULTS.tasks.comments);
+});
+
+test("a config.js that sets the review prompt keeps the default command and resume", async () => {
+  await configure(() => Promise.resolve({ default: { review: { prompt: "/x-review {url}" } } }));
+  assert.equal(config.review.prompt, "/x-review {url}");
+  assert.deepEqual(config.review.command, ["claude", "-p", "--model", "opus", "--output-format", "json", "--json-schema", "{schema}"]);
+  assert.deepEqual(config.review.resume, ["claude", "--resume", "{session}"]);
+  assert.equal(config.editor, null);
 });
 
 test("a repo is found in config.js whatever the case of its owner and name", () => {

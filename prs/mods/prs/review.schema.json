@@ -1,0 +1,43 @@
+{
+  "title": "Agent review of a pull request",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["explanation", "summary", "verdict", "body", "findings", "pointers"],
+  "properties": {
+    "explanation": { "type": "string", "description": "What the pull request does, in plain words, for someone who has not read it." },
+    "summary": { "type": "string", "description": "The reviewer's judgement of the pull request." },
+    "verdict": { "type": "string", "enum": ["approve", "request-changes", "comment"] },
+    "body": { "type": "string", "description": "The review comment to the author." },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["severity", "confidence", "path", "line", "title", "analysis", "comment"],
+        "properties": {
+          "severity": { "type": "string", "enum": ["blocking", "should-fix", "nit"] },
+          "confidence": { "type": "string", "enum": ["confirmed", "plausible"] },
+          "path": { "type": "string", "description": "From the repository root." },
+          "line": { "type": "integer", "minimum": 1, "description": "In the new version of the file." },
+          "title": { "type": "string" },
+          "analysis": { "type": "string" },
+          "comment": { "type": "string", "description": "The inline comment to post, phrased as a question, with a fix when there is one." }
+        }
+      }
+    },
+    "pointers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "line", "title", "reason"],
+        "properties": {
+          "path": { "type": "string", "description": "From the repository root." },
+          "line": { "type": "integer", "minimum": 1 },
+          "title": { "type": "string", "description": "A few words." },
+          "reason": { "type": "string", "description": "Why a human reviewer should read this code." }
+        }
+      }
+    }
+  }
+}

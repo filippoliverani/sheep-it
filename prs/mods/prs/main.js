@@ -1,13 +1,17 @@
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle, TextView, TextareaState, Textarea, InputState, Input } from "gpui-base";
-import { theme, settings, nextCommand, props, shared, setShared, closeOverlay, openOverlay, notify, setBadge, run, spaces, panes, checking, window, appHome } from "herdr";
+import { theme, settings, nextCommand, props, shared, setShared, closeOverlay, openOverlay, notify, setBadge, run, spaces, panes, checking, window, appHome, home, readTextFile } from "herdr";
 import { config, configure, listingOf } from "./settings.js";
+import { fill, fitsRead, resultOf, statusOf, opens, nearOf, readyUnseen, spanOf, DEMO_REVIEWS } from "./review.js";
+import { pullOf, launch, runFiles, alive, stop, headOf } from "./runs.js";
+import { Review } from "./review-view.js";
 import { load, detail, reply, resolve, approve, merge, worktreeFor, spaceAt, treesOf, SOURCES, DEMO, DEMO_DETAIL, DEMO_ARCHIVED } from "./data.js";
 import { ageOf, alertsOf, unreadOf, matching, tokenOf, urlFor, stamped, changedSince, whatChanged, nextChanged, pillSays, archivedNow, apart, toggled, diffOf, itemAt } from "./needs.js";
 import { afterRefresh, checksShown, carried, due, stampOf, commentsHeading, commentIds } from "./details.js";
 import { problemsOf, loudest, waitOf } from "./problems.js";
 import { langOf, langNamed, tokens, hunkRows, segments } from "./code.js";
 import { html } from "./plain.js";
+import { shift, shifted } from "./keys.js";
 
 const REASONS = {
   "review-requested": ["review", "accent"],
@@ -40,8 +44,6 @@ const SYNTAX = { keyword: "ansi5", string: "ansi2", comment: "dim", number: "ans
 const hard = (text) => text.replaceAll(" ", "\u00a0");
 const HUNK_LINES = 6;
 
-const shift = () => (window()?.platform === "macos" ? "⇧" : "Shift+");
-const shifted = (e, letter) => e.modifiers.shift && !e.modifiers.platform && !e.modifiers.control && !e.modifiers.alt && e.key.toLowerCase() === letter;
 
 const methodOf = (item) => config.projects.find((p) => p.name === item.project)?.merge ?? null;
 
@@ -58,6 +60,27 @@ function handoffOf(item) {
 }
 
 const DIALOG = { mod: "prs", kind: "dialog", width: 0.92, height: 0.85 };
+const SCAN_MS = 15000;
+const running = () => Object.values(shared("prs.reviews") ?? {}).some((r) => r.status === "running");
+
+// A running review's next `prs.reviews` entry once its agent stopped: ready with its counts, or failed with the reason.
+// Null while the agent still runs.
+async function endOf(r) {
+  try {
+    let files = await runFiles(r.dir);
+    if (files.code === null) {
+      if (await alive(r.pid, r.dir)) return null;
+      files = await runFiles(r.dir);
+    }
+    const got = files.code === null ? { ok: false, reason: "stopped before it finished", session: null } : resultOf(files);
+    return got.ok
+      ? { ...r, status: "ready", finished: Date.now(), session: got.session, counts: { findings: got.review.findings.length, pointers: got.review.pointers.length, unreadable: got.unreadable } }
+      : { ...r, status: "failed", finished: Date.now(), reason: got.reason, session: got.session };
+  } catch (e) {
+    return { ...r, status: "failed", finished: Date.now(), reason: String(e?.message ?? e), session: null };
+  }
+}
+
 const KEPT = "sheep-it.prs.details";
 const TOASTS = {
   request: (i) => ({ title: `Review requested: #${i.number} ${i.title}`, body: `${i.repo} · by ${i.author}`, level: "info" }),
@@ -91,6 +114,8 @@ export default class Prs extends View {
           if (wait > config.refreshMs && Date.now() - d.at < wait - 1000) return;
           this.refresh(cx);
         });
+        this.scan(cx);
+        cx.timer.every(SCAN_MS, (cx) => { if (running()) this.scan(cx); });
         cx.spawn(async (cx) => {
           for (;;) {
             const command = await nextCommand();
@@ -101,6 +126,19 @@ export default class Prs extends View {
       });
       return;
     }
+    this.confirm = null;
+    this.busy = null;
+    this.note = null;
+    this.copied = null;
+    if (p.review) {
+      this.handle = cx.focus_handle();
+      this.handle.focus();
+      this.review = new Review(this, p.review, this.demo);
+      if (this.demo) return this.review.init(cx);
+      cx.timer.after(600, () => this.handle.focus());
+      this.start(cx, (cx) => this.review.init(cx));
+      return;
+    }
     this.sel = this.wanted;
     this.revealed = !this.sel;
     this.since = this.demo ? 0 : shared("prs.opened") ?? 0;
@@ -109,10 +147,6 @@ export default class Prs extends View {
     this.zone = "list";
     this.thread = 0;
     this.replying = null;
-    this.confirm = null;
-    this.busy = null;
-    this.note = null;
-    this.copied = null;
     this.scroll = ScrollHandle.new();
     this.threadScroll = ScrollHandle.new();
     this.handle = cx.focus_handle();
@@ -142,10 +176,12 @@ export default class Prs extends View {
     if (this.demo) return;
     cx.timer.after(600, () => this.handle.focus());
     setShared("prs.opened", Date.now());
-    setBadge(null);
+    this.dock();
     this.start(cx, async (cx) => {
       if (this.landing) await this.land(cx);
       this.refresh(cx);
+      this.scan(cx);
+      cx.timer.every(SCAN_MS, (cx) => { if (!running()) return; this.scan(cx); cx.notify(); });
     });
     cx.spawn(async (cx) => { for (;;) { this.picked(await nextCommand()); cx.notify(); } });
   }
@@ -178,13 +214,26 @@ export default class Prs extends View {
     cx.notify();
   }
 
+  // `review-<token>` (the "Review ready" toast) names a pull request by its review, which can outlive its row.
+  reviewed(command) {
+    if (!command.startsWith("review-")) return null;
+    return urlFor(command.slice(7), Object.keys(shared("prs.reviews") ?? {}).map((url) => ({ url })));
+  }
+
   shown(command) {
+    const review = this.reviewed(command);
+    if (review) return openOverlay({ ...DIALOG, props: { review, alone: true } });
     if (!command.startsWith("show")) return;
     const url = urlFor(command.slice(5), shared("prs.data")?.items ?? []);
     openOverlay(url ? { ...DIALOG, props: { select: url } } : DIALOG);
   }
 
   picked(command) {
+    const review = this.reviewed(command);
+    if (review) {
+      setShared("prs.shown", Date.now());
+      return openOverlay({ ...DIALOG, props: { review } });
+    }
     if (!command.startsWith("show")) return;
     setShared("prs.shown", Date.now());
     const url = urlFor(command.slice(5), this.data()?.items ?? []);
@@ -281,10 +330,134 @@ export default class Prs extends View {
       setShared("prs.data", { ...next, items, seen, unread, told });
       for (const a of alerts) notify({ ...TOASTS[a.kind](a.item), action: { name: `prs.show-${tokenOf(a.item.url)}` } });
       if (this.badge && loud && before?.told !== told) notify({ title: `Pull requests: ${loud.text}`, body: "Alerts are paused. Click to see what to do.", level: "error", action: { name: "prs.show" } });
-      setBadge(unread.length ? String(unread.length) : null);
+      this.dock();
     } catch (e) {
       notify({ title: "Pull requests: refresh failed", body: String(e?.message ?? e), level: "error" });
     }
+  }
+
+  // The Dock badge: alerts not looked at since the last look, plus ready agent reviews whose dialog was not opened.
+  dock() {
+    const d = shared("prs.data");
+    const alerts = (shared("prs.opened") ?? 0) > (d?.at ?? 0) ? 0 : d?.unread?.length ?? 0;
+    const n = alerts + readyUnseen(shared("prs.reviews"), shared("prs.drafts"));
+    setBadge(n ? String(n) : null);
+  }
+
+  reviews() {
+    return this.demo ? DEMO_REVIEWS : shared("prs.reviews") ?? {};
+  }
+
+  // A pull request's `prs.reviews` entry, `posted` when the person posted this run's review.
+  entryOf(url) {
+    const r = this.reviews()[url];
+    const posted = this.demo ? null : shared("prs.drafts")?.[url]?.posted;
+    return r && posted?.run === r.run ? { ...r, posted } : r ?? null;
+  }
+
+  // The only writer of `prs.reviews`; read at write time, as `look()` does for `prs.data`.
+  track(updates) {
+    setShared("prs.reviews", { ...shared("prs.reviews"), ...updates });
+  }
+
+  // Reads the folder of each running review: finished ones become ready or failed, and a ready one toasts once.
+  scan(cx) {
+    if (this.demo || this.scanning) return;
+    const mine = Object.entries(shared("prs.reviews") ?? {}).filter(([, r]) => r.status === "running");
+    if (!mine.length) return this.dock();
+    this.scanning = true;
+    cx.spawn(async (cx) => {
+      for (const [url, r] of mine) {
+        const next = await endOf(r);
+        if (!next) continue;
+        const now = shared("prs.reviews")?.[url];
+        if (now?.status !== "running" || now.run !== r.run) continue;
+        this.track({ [url]: next });
+        if (next.status !== "ready") continue;
+        const item = (shared("prs.data")?.items ?? []).find((i) => i.url === url);
+        notify({ title: item ? `Review ready: #${item.number} ${item.title}` : `Review ready: ${url}`, body: item?.repo ?? "", level: "success", action: { name: `prs.review-${tokenOf(url)}` } });
+      }
+      this.scanning = false;
+      this.dock();
+      cx.notify();
+    });
+  }
+
+  openReview(item) {
+    if (item) openOverlay({ ...DIALOG, props: { review: item.url, ...(this.demo ? { demo: true } : {}) } });
+  }
+
+  // Starts an agent review of `item` in its worktree. `ok` holds the confirmations already given with a second ⇧R;
+  // `aside` is how many drafts a re-run sets aside (asked for from the review dialog).
+  startReview(item, cx, ok = {}, aside = 0) {
+    if (!item || this.busy) return;
+    if (this.demo) return (this.note = "Demo rows start nothing");
+    const repo = checkoutOf(item);
+    if (!repo) return (this.note = `No local checkout of ${item.repo} in config.js`);
+    const entry = this.reviews()[item.url];
+    const again = { "review-tree": "reviews anyway", "review-stop": "stops it" };
+    const ask = (kind, say) => { this.confirm = { kind, url: item.url, item, ok: { ...ok, [kind]: true }, aside, say: `${say}  ·  ${shift()}R again ${again[kind] ?? "starts the review"}  ·  esc cancel` }; };
+    if (entry?.status === "running") {
+      return ok["review-stop"] ? this.stopReview(item, entry, cx) : ask("review-stop", `Reviewing #${item.number} · ${spanOf(Date.now() - entry.started)}. Stop it?`);
+    }
+    if (aside && !ok["review-aside"]) return ask("review-aside", `Re-run the review of #${item.number}? ${aside} ${aside === 1 ? "draft is" : "drafts are"} set aside for it, to decide again; undecided findings and dropped drafts are not carried over`);
+    const near = nearOf(shared("limits.data"), Date.now());
+    if (near && !ok.review) return ask("review", `Claude limits: ${near.names.join(", ")} (${near.age})`);
+    this.busy = `Preparing #${item.number}…`;
+    cx.notify();
+    cx.spawn(async (cx) => {
+      try {
+        const worktree = await worktreeFor(repo, item);
+        const { head, patch } = await pullOf(item.url);
+        if (!fitsRead(patch)) throw new Error("Its diff is over 1 MiB, more than the review dialog can read");
+        const at = await headOf(worktree);
+        if (at !== head && !ok["review-tree"]) ask("review-tree", `The worktree is at ${String(at).slice(0, 7)}, the pull request at ${head.slice(0, 7)}`);
+        else {
+          await this.launchReview(item, worktree, head, patch);
+          // From the list, follow the run in the review dialog; the review dialog follows its own re-run.
+          if (!this.review) this.openReview(item);
+        }
+      } catch (e) {
+        notify({ title: `Agent review for #${item.number} did not start`, body: String(e?.message ?? e), level: "error" });
+      }
+      this.busy = null;
+      cx.notify();
+    });
+  }
+
+  // Writes the run's folder, starts the agent on it and records the run as running.
+  async launchReview(item, worktree, head, patch) {
+    const schema = JSON.stringify(JSON.parse(await readTextFile(`${appHome()}/mods/prs/review.schema.json`)));
+    const started = Date.now();
+    const run = String(started);
+    const dir = `${home()}/.local/state/sheep-it/prs/reviews/${tokenOf(item.url)}/${run}`;
+    const out = `${dir}/out.json`;
+    const prompt = fill(config.review.prompt, { url: item.url, head, out, diff: `${dir}/diff.patch` });
+    const argv = config.review.command.map((a) => fill(a, { schema, url: item.url, out }));
+    const pid = await launch({ dir, worktree, prompt, patch, meta: { url: item.url, head, worktree, started, argv }, argv });
+    this.track({ [item.url]: { run, dir, worktree, head, started, pid, status: "running" } });
+  }
+
+  // Kills a running review (a hung agent, or a pid another process took after a reboot) and records it as failed.
+  stopReview(item, entry, cx) {
+    cx.spawn(async (cx) => {
+      try {
+        await stop(entry.pid, entry.dir);
+      } catch (e) {
+        notify({ title: `Agent review for #${item.number} did not stop`, body: String(e?.message ?? e), level: "error" });
+        return;
+      }
+      const now = shared("prs.reviews")?.[item.url];
+      if (now?.status === "running" && now.run === entry.run) this.track({ [item.url]: { ...now, status: "failed", finished: Date.now(), reason: "stopped by you", session: null } });
+      this.dock();
+      cx.notify();
+    });
+  }
+
+  // ⇧R on a row: open a running or finished review, else start one.
+  agent(item, cx) {
+    if (opens(this.entryOf(item?.url))) return this.openReview(item);
+    this.startReview(item, cx);
   }
 
   done() {
@@ -307,9 +480,10 @@ export default class Prs extends View {
   }
 
   close() {
+    if (this.review) return this.review.close();
     if (this.badge || this.demo) return;
     setShared("prs.opened", Date.now());
-    setBadge(null);
+    this.dock();
   }
 
   worktree(item, cx, then) {
@@ -416,6 +590,7 @@ export default class Prs extends View {
   }
 
   confirmed(c, cx) {
+    if (c.kind.startsWith("review")) return this.startReview(c.item, cx, c.ok, c.aside);
     const item = this.current()?.item;
     if (!item || item.url !== c.url) return;
     if (c.kind === "resolve") this.act("Resolving…", c.url, () => resolve(c.thread), cx);
@@ -466,8 +641,9 @@ export default class Prs extends View {
     if (this.confirm) {
       const c = this.confirm;
       this.confirm = null;
-      if (k === "enter" || (c.kind === "resolve" && k === "x")) this.confirmed(c, cx);
-      if (k === "enter" || k === "x" || k === "escape") {
+      const again = c.kind.startsWith("review") ? shifted(e, "r") : c.kind === "resolve" && k === "x";
+      if (again || (k === "enter" && !c.kind.startsWith("review"))) this.confirmed(c, cx);
+      if (again || k === "enter" || k === "x" || k === "escape") {
         cx.stop_propagation();
         return cx.notify();
       }
@@ -496,6 +672,7 @@ export default class Prs extends View {
     else if (k === "enter") this.go(item, cx);
     else if (k === "a") this.handoff(item, cx);
     else if (k === "d") { if (item) cx.open_url(diffOf(item).url); }
+    else if (shifted(e, "r")) this.agent(item, cx);
     else if (k === "r") this.again(cx);
     else if (shifted(e, "a")) { if (this.canApprove(item) && !this.busy) this.confirm = { kind: "approve", url: item.url }; }
     else if (shifted(e, "m")) { if (this.canMerge(item) && !this.busy) this.confirm = { kind: "merge", url: item.url }; }
@@ -552,6 +729,7 @@ export default class Prs extends View {
     const i = r.item;
     const [label, color] = REASONS[i.reasons[0]] ?? [i.reasons[0], "dim"];
     const marked = !r.archived && changedSince(i, this.since);
+    const agent = statusOf(this.entryOf(i.url), Date.now());
     return h_flex().id(`row-${r.id}`).h(26).flex_none().mx(4).px(8).gap(8).items_center().rounded(7).cursor_pointer()
       .when(on, (el) => el.bg(t.selected))
       .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
@@ -566,8 +744,30 @@ export default class Prs extends View {
       .child(div().flex_none().min_w(32).whitespace_nowrap().text_color(i.draft || r.archived ? t.dim : t.ansi2).child(`#${i.number}`))
       .child(div().flex_1().min_w(0).truncate().text_color(r.archived ? t.dim : marked ? t.foreground : t.muted).child(`${i.repo.split("/").pop()} · ${i.title}`))
       .when(!i.mine, (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(`by ${i.author}`)))
+      .when(Boolean(agent), (el) => el.child(h_flex().id(`agent-${r.id}`).flex_none().gap(3).items_center().text_size(11).text_color(t[agent.color]).tooltip(agent.tip)
+        .child(this.glyph(agent, 10, t)).when(Boolean(agent.count), (el) => el.child(agent.count ?? ""))))
       .child(div().flex_none().text_size(11).text_color(r.archived ? t.dim : t[color]).child(label))
       .when(i.group === "waiting", (el) => el.child(div().flex_none().w(26).text_right().text_size(11).text_color(t.dim).child(ageOf(i.updatedAt))));
+  }
+
+  // An agent review's state as an icon: a spinner while it runs, a pen when ready, `!` when failed, a check once posted.
+  glyph(s, size, t) {
+    if (s.glyph === "alert") return div().flex_none().text_color(t[s.color]).child("!");
+    const icon = { spinner: "spinner", pen: "square-pen", check: "circle-check" }[s.glyph];
+    return svg(`mods/workspace-chrome/${icon}.svg`).size(size).flex_none().text_color(s.glyph === "spinner" ? t.working : t[s.color])
+      .when(s.glyph === "spinner", (el) => el.spin(900));
+  }
+
+  // The right pane's line about the agent review, with what to do next.
+  agentLine(item, s, t) {
+    const [what, ...rest] = s.line.split(" · ");
+    return h_flex().flex_none().gap(6).items_center().px(10).py(7).rounded(7).bg(t.raised).text_size(11.5).text_color(t.dim)
+      .child(this.glyph(s, 12, t))
+      .child(div().flex_none().text_color(s.glyph === "alert" ? t.ansi1 : t.foreground).child(what))
+      .child(div().flex_1().min_w(0).truncate().child(rest.length ? `· ${rest.join(" · ")}` : ""))
+      .when(Boolean(s.action), (el) => el.child(div().id(`agent-action-${item.url}`).flex_none().cursor_pointer().text_color(t.accent)
+        .on_click((_e, cx) => { this.agent(item, cx); cx.notify(); })
+        .child(s.action ?? "")));
   }
 
   mono(el) {
@@ -599,10 +799,12 @@ export default class Prs extends View {
       .on_click((_e, cx) => { cx.write_to_clipboard(text); this.note = `Copied ${text}`; cx.notify(); });
   }
 
-  codeRow(row, lang, t) {
+  // `at`: true marks the line a finding or pointer points at with a bar on its left edge; false keeps the bar's room.
+  codeRow(row, lang, t, at = null) {
     const number = (n) => div().w(34).flex_none().text_right().text_color(t.dim).child(n === null ? "" : String(n));
     const sign = row.kind === "+" ? t.ansi2 : row.kind === "-" ? t.ansi1 : t.dim;
     return h_flex().w_full().h(20).flex_none().items_center()
+      .when(at !== null, (el) => el.border_l(2).border_color(at ? t.accent : t.background))
       .when(row.kind === "+", (el) => el.bg(t.ansi2 + "18")).when(row.kind === "-", (el) => el.bg(t.ansi1 + "18"))
       .child(number(row.old)).child(number(row.new))
       .child(div().w(22).flex_none().text_center().text_color(sign).child(row.kind === " " ? "" : row.kind))
@@ -670,6 +872,7 @@ export default class Prs extends View {
     const d = this.detailOf(i.url) ?? {};
     const name = (id, text) => this.copyable(this.mono(div().flex_none().px(6).rounded(5).bg(t.raised).text_size(11).text_color(t.accent)).hover((s) => s.text_color(t.foreground)).child(text), id, text);
     const ids = commentIds(d.comments);
+    const agent = statusOf(this.entryOf(i.url), Date.now());
     return pane
       .child(h_flex().flex_none().gap(8).items_start()
         .child(div().flex_1().min_w(0).text_size(15.5).font_semibold().text_color(t.foreground).child(this.plain(`sel-title-${i.url}`, i.title, t.foreground)))
@@ -693,6 +896,7 @@ export default class Prs extends View {
         .children((d.reviews ?? []).map((r) => h_flex().gap(4).child(div().text_color(t[REVIEW[r.state]?.[1] ?? "dim"]).child(REVIEW[r.state]?.[0] ?? "·")).child(r.who)))
         .when(checksShown(d.checks).length > 0, (el) => el.child(div().text_color(t.dim).child("Checks")))
         .children(checksShown(d.checks).map((c) => h_flex().gap(4).child(div().text_color(t[CI[c.state][1]]).child(CI[c.state][0])).child(c.label))))
+      .when(Boolean(agent), (el) => el.child(this.agentLine(i, agent, t)))
       .when(Boolean(row.archived), (el) => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child("Archived: hidden until something changes · x lists it again")))
       .when(!row.archived && changedSince(i, this.since), (el) => el.child(h_flex().flex_none().gap(6).items_center().text_size(11.5).text_color(t.dim)
         .child(div().size(6).flex_none().rounded_full().bg(t.accent))
@@ -747,14 +951,19 @@ export default class Prs extends View {
     if (c?.kind === "approve") return `Approve #${item.number} ${item.title}? ⏎ confirm · esc cancel`;
     if (c?.kind === "merge") return `Merge #${item.number} into ${this.detailOf(item.url)?.base ?? "its base branch"} with ${methodOf(item)}? ⏎ confirm · esc cancel`;
     if (c?.kind === "resolve") return "Resolve this thread? x again to confirm · esc cancel";
+    if (c?.say) return c.say;
     if (this.replying) return `${window()?.platform === "macos" ? "⌘" : "Ctrl+"}⏎ send  ·  esc cancel`;
     if (this.filtering) return "type to filter  ·  ↑↓ move  ·  ⏎ keep  ·  esc clear";
     const thread = item && this.threadsOf(item.url)[this.thread];
     if (this.zone === "threads") return [["j k", "thread"], thread?.canReply && ["c", "reply"], thread?.canResolve && !thread.resolved && ["x", "resolve"], ["h", this.alone ? "back" : "list"]].filter(Boolean);
     const handoff = item && checkoutOf(item) && handoffOf(item);
     const listed = !this.alone;
+    const agent = item && this.entryOf(item.url);
+    const review = opens(agent) ? "open review" : !(this.demo || checkoutOf(item)) ? null
+      : agent?.status === "failed" ? "retry review" : "agent review";
     const keys = [item && (checkoutOf(item) ? ["⏎", "worktree"] : ["⏎", "browser"]), listed && ["j k", "move"], this.threadsOf(item?.url).length && ["l", "threads"],
-      handoff && ["a", `${handoff[1]} with ${config.agent[0]}`], this.canApprove(item) && [`${shift()}A`, "approve"], this.canMerge(item) && [`${shift()}M`, "merge"],
+      handoff && ["a", `${handoff[1]} with ${config.agent[0]}`], item && review && [`${shift()}R`, review],
+      this.canApprove(item) && [`${shift()}A`, "approve"], this.canMerge(item) && [`${shift()}M`, "merge"],
       listed && item && (archivedNow(item, this.marks()) ? ["x", "list again"] : ["x", "archive"]),
       listed && apart(this.data()?.items ?? [], this.marks()).open.some((i) => changedSince(i, this.since)) && ["n", "next changed"],
       item && diffOf(item).since ? ["d", "diff since my review"] : ["d", "diff"], !(item && !checkoutOf(item)) && ["o", "browser"], item && ["u", "copy link"], listed && ["/", "filter"],
@@ -788,6 +997,11 @@ export default class Prs extends View {
   render(cx) {
     const t = theme();
     if (this.badge) return this.pill(t);
+    if (this.review) {
+      return v_flex().id("prs").track_focus(this.handle).size_full().min_h(0).bg(t.popover).text_size(12.8)
+        .on_key_down((e, cx) => this.review.key(e, cx))
+        .child(this.missing ? this.unset(t) : this.review.render(t, cx));
+    }
     if (!this.revealed && this.sel && archivedNow({ url: this.sel, changed: (this.data()?.items ?? []).find((i) => i.url === this.sel)?.changed }, this.marks())) this.showArchived = true;
     const rows = this.rows();
     const pick = rows.filter((r) => r.kind === "item");
