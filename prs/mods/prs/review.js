@@ -133,12 +133,30 @@ export const opens = (entry) => entry?.status === "running" || entry?.status ===
 // Same rule as `levelOf` in limits/mods/limits/usage.js; a change there needs this one too.
 const near = (l) => Math.round(l.percent * 10) / 10 >= 80 || (typeof l.severity === "string" && l.severity !== "normal");
 
-// The limits of the CLI the command runs near or past their cap in `limits.data`, with how old that look is; null when none or no data.
+// Same rule as `paceOf` in limits/mods/limits/usage.js; a change there needs this one too.
+function paceOf(limit, now) {
+  const left = limit.resetsAt == null ? NaN : limit.resetsAt - now;
+  if (!(limit.window > 0) || !(left > 0) || left > limit.window) return null;
+  return Math.round((1 - left / limit.window) * 1000) / 10;
+}
+
+// How far past even pace, in points, a limit under 80% must be to be named. prs's own margin: limits draws the tick only.
+const AHEAD = 10;
+
+// The limits of the CLI the command runs near or past their cap in `limits.data`, or well ahead of even pace at the time
+// of the look, with how old that look is; null when none or no data.
 export function nearOf(limits, now) {
-  const names = (limits?.limits ?? []).filter(near).map((l) => `${l.name} ${Math.round(l.percent)}%`);
+  const seen = limits?.got ?? limits?.at;
+  const at = seen ?? now;
+  const said = (l) => {
+    const percent = Math.round(l.percent);
+    if (near(l)) return `${l.name} ${percent}%`;
+    const pace = l.resetsAt > now ? paceOf(l, at) : null;
+    return pace != null && percent - pace >= AHEAD ? `${l.name} ${percent}%, ahead of even pace ${Math.round(pace)}%` : null;
+  };
+  const names = (limits?.limits ?? []).map(said).filter(Boolean);
   if (!names.length) return null;
-  const at = limits.got ?? limits.at;
-  return { names, age: at ? `${spanOf(now - at)} ago` : "age unknown" };
+  return { names, age: seen ? `${spanOf(now - seen)} ago` : "age unknown" };
 }
 
 // The two runs started from the list: ⇧R an agent review, ⇧F an address review (its triage). `again` says what the

@@ -92,9 +92,12 @@ export default class Limits extends View {
         .child(div().id(`${row.id}-name`).flex_1().min_w(0).truncate().text_color(t.foreground).tooltip(row.name).child(row.name))
         .when(Boolean(row.tag), (el) => el.child(div().flex_none().text_size(11).text_color(color).child(row.tag ?? "")))
         .child(div().w(52).flex_none().text_right().font_semibold().text_color(t.foreground).child(row.percent)))
-      .child(Progress.new(row.id).value(row.fill).accessibility_label(row.label)
-        .child(ProgressTrack.new().w_full().h(10).rounded(5).bg(t.raised).border_1().border_color(t.input).overflow_hidden()
-          .child(ProgressIndicator.new().h_full().w(`${row.fill}%`).bg(color))))
+      .child(div().id(`${row.id}-bar`).relative().w_full()
+        .when(row.pace != null, (el) => el.tooltip(`Even pace: ${Math.round(row.pace)}% of the window gone · used ${row.percent}`))
+        .child(Progress.new(row.id).value(row.fill).accessibility_label(row.label)
+          .child(ProgressTrack.new().w_full().h(10).rounded(5).bg(t.raised).border_1().border_color(t.input).overflow_hidden()
+            .child(ProgressIndicator.new().h_full().w(`${row.fill}%`).bg(color))))
+        .when(row.pace != null, (el) => el.child(div().absolute().top(-3).h(16).left(`${row.pace}%`).ml(-1).w(2).rounded(1).bg(t.foreground))))
       .when(Boolean(row.resets), (el) => el.child(div().truncate().text_size(11).text_color(t.dim).child(row.resets)))
       .when(Boolean(row.share), (el) => el.child(div().truncate().text_size(11).text_color(t.dim).child(row.share ?? "")));
   }

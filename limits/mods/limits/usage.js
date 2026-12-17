@@ -1,4 +1,4 @@
-import { SOURCES } from "./sources.js";
+import { SOURCES, CLAUDE_WINDOWS } from "./sources.js";
 
 const words = (text) => String(text).replaceAll("_", " ");
 
@@ -34,20 +34,31 @@ function levelOf(value, severity) {
   return "normal";
 }
 
-function rowOf(limit, index, now) {
+// The share of a limit's window already gone, 0 to 100: where even use would be by now. Null when the window's
+// length or reset is unknown, or they disagree. prs/mods/prs/review.js holds a copy; a change here needs that one too.
+export function paceOf(limit, now) {
+  const left = limit.resetsAt == null ? NaN : limit.resetsAt - now;
+  if (!(limit.window > 0) || !(left > 0) || left > limit.window) return null;
+  return Math.round((1 - left / limit.window) * 1000) / 10;
+}
+
+function rowOf(limit, index, now, at) {
   const value = Math.round(limit.percent * 10) / 10;
   const percent = `${value}%`;
   const level = levelOf(value, limit.severity);
   const tag = TAGS[level];
+  const pace = limit.resetsAt > now ? paceOf(limit, at) : null;
+  const even = pace == null ? "" : `even pace ${Math.round(pace)}%`;
   return {
     id: `l${index}`,
     name: limit.name,
     percent,
     fill: Math.min(100, Math.max(0, value)),
+    pace,
     level,
     tag,
-    label: `${limit.name}: ${percent}${tag ? `, ${tag}` : ""}`,
-    resets: resetsOf(limit.resetsAt, now),
+    label: `${limit.name}: ${percent}${tag ? `, ${tag}` : ""}${even ? `, ${even}` : ""}`,
+    resets: [resetsOf(limit.resetsAt, now), even].filter(Boolean).join(" · "),
     share: limit.share ? `${limit.share.used}% of weekly used, allowance ${limit.share.allowance}%` : null,
   };
 }
@@ -74,7 +85,7 @@ function updatedOf(got, now) {
 
 export function viewOf(data, now, problems = SOURCES.claude.problems) {
   if (!data) return { state: "loading", rows: [], credits: null, problem: null, updated: "" };
-  const rows = (data.limits ?? []).map((limit, index) => rowOf(limit, index, now));
+  const rows = (data.limits ?? []).map((limit, index) => rowOf(limit, index, now, data.got ?? now));
   return {
     state: rows.length ? "ready" : data.error ? "failed" : "empty",
     rows,
@@ -90,7 +101,7 @@ const MINUTE = 60000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-const limit = (kind, name, percent, resetsAt, share = null) => ({ kind, name, percent, severity: "normal", resetsAt, share });
+const limit = (kind, name, percent, resetsAt, share = null, window = CLAUDE_WINDOWS[kind] ?? null) => ({ kind, name, percent, severity: "normal", resetsAt, share, window });
 
 function fullOf(now) {
   return [
@@ -137,7 +148,7 @@ export function demo(kind, now) {
   if (kind === "tabs") {
     return {
       claude: DEMOS.full(now),
-      codex: { at: now, got: now, error: null, credits: null, limits: [limit("secondary", "5 hours", 86, now + 2 * HOUR), limit("primary", "30 days", 41, now + 18 * DAY)] },
+      codex: { at: now, got: now, error: null, credits: null, limits: [limit("secondary", "5 hours", 86, now + 2 * HOUR, null, 5 * HOUR), limit("primary", "30 days", 41, now + 18 * DAY, null, 30 * DAY)] },
     };
   }
   return { claude: (DEMOS[kind] ?? DEMOS.full)(now) };

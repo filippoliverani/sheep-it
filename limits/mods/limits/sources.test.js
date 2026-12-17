@@ -214,6 +214,29 @@ test("grok signed out says so", async () => {
   assert.deepEqual(data.error, { kind: "signed-out", detail: "Error: Not signed in. To authenticate without a browser, run:" });
 });
 
+test("claude's session is a 5 hour window and its weekly limits 7 days", async () => {
+  const data = await look(null, { run: keychain(), get: answer(200, RESPONSE), timeout: never, now: clock });
+  assert.deepEqual(data.limits.map((l) => l.window), [18000000, 604800000, 604800000]);
+  const pool = await look(null, { run: keychain(), get: answer(200, { limits: [{ kind: "monthly_pool", percent: 7 }] }), timeout: never, now: clock });
+  assert.equal(pool.limits[0].window, null);
+});
+
+test("codex takes the window from windowDurationMins", async () => {
+  const data = await SOURCES.codex.look(null, io(ran(0, CODEX_ANSWER)));
+  assert.deepEqual(data.limits.map((l) => l.window), [2592000000, 18000000]);
+  const unknown = CODEX_ANSWER.replace('"windowDurationMins":300', '"windowDurationMins":null');
+  const other = await SOURCES.codex.look(null, io(ran(0, unknown)));
+  assert.equal(other.limits[1].window, null);
+});
+
+test("a weekly bucket of antigravity and a weekly period of grok are 7 days, copilot and any other period have none", async () => {
+  assert.equal((await SOURCES.agy.look(null, io(ran(0, AGY_USAGE)))).limits[0].window, 604800000);
+  assert.equal((await SOURCES.grok.look(null, io(ran(0, GROK_USAGE)))).limits[0].window, 604800000);
+  assert.equal((await SOURCES.copilot.look(null, io(ran(0, COPILOT_USER)))).limits[0].window, null);
+  const monthly = GROK_USAGE.replace('"period":"weekly"', '"period":"monthly"');
+  assert.equal((await SOURCES.grok.look(null, io(ran(0, monthly)))).limits[0].window, null);
+});
+
 test("a CLI with no source says so in its own name", () => {
   assert.deepEqual(noneOf("opencode"), {
     label: "opencode", text: "opencode publishes no plan usage this pane can read.", fix: "Its limits are those of the provider it signs in with: list that agent instead, copilot for GitHub Copilot.",

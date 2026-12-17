@@ -193,6 +193,32 @@ test("a limit at 80% or with a warning severity is near", () => {
   assert.equal(nearOf({ got: now, limits: [{ name: "Session", percent: 79.9, severity: "normal" }] }, now), null);
 });
 
+const H = 60 * MIN;
+const AHEAD_OF = (now, fields = {}) => ({ got: now, limits: [{ name: "Weekly", percent: 45, severity: "normal", window: 168 * H, resetsAt: now + 117.6 * H, ...fields }] });
+
+test("a limit under 80% but 10 points ahead of even pace is named, with its even pace", () => {
+  const now = 1800000000000;
+  assert.deepEqual(nearOf(AHEAD_OF(now), now), { names: ["Weekly 45%, ahead of even pace 30%"], age: "<1m ago" });
+});
+
+test("a limit less than 10 points ahead, or with no window length, is not named", () => {
+  const now = 1800000000000;
+  assert.equal(nearOf(AHEAD_OF(now, { percent: 39 }), now), null);
+  assert.equal(nearOf(AHEAD_OF(now, { window: null }), now), null);
+});
+
+test("pace is taken at the look, and a window that has reset since gives no warning", () => {
+  const now = 1800000000000;
+  const session = (resetsAt) => ({ got: now - 2 * H, limits: [{ name: "Session", percent: 55, severity: "normal", window: 5 * H, resetsAt }] });
+  assert.deepEqual(nearOf(session(now + H), now), { names: ["Session 55%, ahead of even pace 40%"], age: "2h ago" });
+  assert.equal(nearOf(session(now - 1), now), null);
+});
+
+test("near wins over ahead", () => {
+  const now = 1800000000000;
+  assert.deepEqual(nearOf(AHEAD_OF(now, { percent: 85 }), now).names, ["Weekly 85%"]);
+});
+
 test("no limits data gives no warning", () => {
   assert.equal(nearOf(null, 1800000000000), null);
   assert.equal(nearOf({ got: null, limits: [] }, 1800000000000), null);
@@ -258,6 +284,10 @@ test("a CLI near its limits is asked about, named by the program the command run
   assert.deepEqual(startOf("review", { ...CLEAR, cli: "codex", limits: NEAR }), { ask: "review", say: "Codex limits: Session 85% (2m ago)" });
   assert.deepEqual(startOf("address", { ...CLEAR, cli: "codex", limits: NEAR }), { ask: "address", say: "Codex limits: Session 85% (2m ago)" });
   assert.deepEqual(startOf("address", { ...CLEAR, cli: "codex", limits: NEAR, ok: { address: true } }), { go: true });
+});
+
+test("a CLI ahead of even pace is asked about in the words limits prints", () => {
+  assert.deepEqual(startOf("review", { ...CLEAR, cli: "claude", limits: AHEAD_OF(NOW) }), { ask: "review", say: "Claude limits: Weekly 45%, ahead of even pace 30% (<1m ago)" });
 });
 
 test("a start asks one question at a time: stop, then re-run, then write access, then limits", () => {

@@ -30,6 +30,11 @@ async function tokenFrom(run) {
   return (await read("security", KEYCHAIN)) ?? (await read("sh", ["-c", CREDENTIALS]));
 }
 
+const HOUR = 3600000;
+const DAY = 24 * HOUR;
+const WEEK = 7 * DAY;
+export const CLAUDE_WINDOWS = { session: 5 * HOUR, weekly_all: WEEK, weekly_scoped: WEEK };
+
 const words = (text) => String(text).replaceAll("_", " ");
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 
@@ -62,6 +67,7 @@ function limitsOf(body) {
       severity: limit.severity ?? null,
       resetsAt: whenOf(limit.resets_at),
       share: share ? { used: share.used_percent_of_weekly, allowance: share.allowance_percent_of_weekly } : null,
+      window: CLAUDE_WINDOWS[limit.kind] ?? null,
     }];
   });
 }
@@ -116,7 +122,7 @@ const QUIET = ["rate", "offline", "down"];
 
 const parsed = (text) => { try { return JSON.parse(text); } catch { return null; } };
 const firstLine = (text) => String(text ?? "").split("\n").map((l) => l.trim()).find(Boolean) ?? "";
-const row = (kind, name, percent, resetsAt) => ({ kind, name, percent, severity: null, resetsAt: Number.isFinite(resetsAt) ? resetsAt : null, share: null });
+const row = (kind, name, percent, resetsAt, window = null) => ({ kind, name, percent, severity: null, resetsAt: Number.isFinite(resetsAt) ? resetsAt : null, share: null, window });
 
 // Runs `command` and hands its output to `read`, which returns the limits or a failure `{ kind, detail }`.
 // `failure(r)` says what a non-zero exit means.
@@ -158,7 +164,8 @@ function codexLimits(stdout) {
     const w = s[which];
     if (typeof w?.usedPercent !== "number") return [];
     const name = Number.isInteger(w.windowDurationMins) ? windowOf(w.windowDurationMins) : capital(which);
-    return [row(which, s.limitName ? `${s.limitName} ${name}` : name, w.usedPercent, typeof w.resetsAt === "number" ? w.resetsAt * 1000 : null)];
+    const window = Number.isInteger(w.windowDurationMins) && w.windowDurationMins > 0 ? w.windowDurationMins * 60000 : null;
+    return [row(which, s.limitName ? `${s.limitName} ${name}` : name, w.usedPercent, typeof w.resetsAt === "number" ? w.resetsAt * 1000 : null, window)];
   }));
 }
 
@@ -182,7 +189,7 @@ function agyLimits(stdout) {
   return groups.flatMap((g) => (Array.isArray(g?.buckets) ? g.buckets : []).flatMap((b) => {
     if (typeof b?.remaining_fraction !== "number") return [];
     const name = g.buckets.length > 1 ? `${g.name} (${b.window ?? b.name})` : g.name;
-    return [row(b.id, name, (1 - b.remaining_fraction) * 100, Date.parse(b.reset_time))];
+    return [row(b.id, name, (1 - b.remaining_fraction) * 100, Date.parse(b.reset_time), b.window === "weekly" ? WEEK : null)];
   }));
 }
 
@@ -190,7 +197,7 @@ function grokLimits(stdout) {
   const body = parsed(stdout);
   if (!body && /managed by your team/i.test(stdout)) return [];
   if (body?.status !== "ok" || typeof body.usedPercent !== "number") return { kind: "changed", detail: `status ${JSON.stringify(body?.status ?? null)}` };
-  return [row(body.period, `${capital(String(body.period ?? "plan"))} (${body.plan})`, body.usedPercent, Date.parse(body.resetsAt))];
+  return [row(body.period, `${capital(String(body.period ?? "plan"))} (${body.plan})`, body.usedPercent, Date.parse(body.resetsAt), body.period === "weekly" ? WEEK : null)];
 }
 
 const signedOut = (pattern) => (r) => (pattern.test(r.stderr) ? "signed-out" : "other");

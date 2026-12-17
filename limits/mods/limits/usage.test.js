@@ -1,7 +1,7 @@
 process.env.TZ = "UTC";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { viewOf, due, demo, demoAgents } from "./usage.js";
+import { viewOf, due, demo, demoAgents, paceOf } from "./usage.js";
 
 const NOW = Date.parse("2026-12-04T14:56:00Z");
 
@@ -57,6 +57,39 @@ test("a limit with no reset time has no reset line", () => {
   assert.equal(rowOf({ resetsAt: null }).resets, "");
 });
 
+test("the pace is the share of the window already gone", () => {
+  assert.equal(paceOf({ window: 18000000, resetsAt: NOW + 2 * 3600000 }, NOW), 60);
+  assert.equal(paceOf({ window: 18000000, resetsAt: NOW + 4.5 * 3600000 }, NOW), 10);
+});
+
+test("no pace without a window length, without a reset time, after the reset, or when the reset is further than the window", () => {
+  assert.equal(paceOf({ window: null, resetsAt: NOW + 3600000 }, NOW), null);
+  assert.equal(paceOf({ window: 18000000, resetsAt: null }, NOW), null);
+  assert.equal(paceOf({ window: 18000000, resetsAt: NOW - 1000 }, NOW), null);
+  assert.equal(paceOf({ window: 18000000, resetsAt: NOW + 6 * 3600000 }, NOW), null);
+});
+
+test("the pace is taken at the look, and a window reset since has none", () => {
+  const row = (resetsAt) => viewOf({ got: NOW - 3600000, limits: [{ name: "Session (5h)", percent: 50, severity: "normal", window: 18000000, resetsAt }] }, NOW).rows[0];
+  assert.equal(row(NOW + 2 * 3600000).pace, 40);
+  assert.equal(row(NOW - 1).pace, null);
+});
+
+test("the row says the even pace in words", () => {
+  const row = rowOf({ percent: 80, window: 18000000, resetsAt: NOW + 2 * 3600000 });
+  assert.equal(row.pace, 60);
+  assert.equal(row.label, "Session (5h): 80%, near limit, even pace 60%");
+  assert.ok(row.resets.endsWith(" · even pace 60%"));
+  assert.equal(rowOf({ percent: 80 }).label, "Session (5h): 80%, near limit");
+  const odd = rowOf({ window: 300 * 60000, resetsAt: NOW + 134 * 60000 });
+  assert.equal(odd.pace, 55.3);
+  assert.ok(odd.resets.endsWith(" · even pace 55%"));
+});
+
+test("the demo rows carry a pace", () => {
+  assert.deepEqual(viewOf(demo("full", NOW).claude, NOW).rows.map((r) => r.pace), [55.3, 15.5, 15.5]);
+});
+
 test("the credits line says on, or off with the reason in words", () => {
   assert.equal(viewOf(data({ credits: { on: true, reason: null } }), NOW).credits, "Usage credits: on");
   assert.equal(viewOf(data({ credits: { on: false, reason: "out_of_credits" } }), NOW).credits, "Usage credits: off (out of credits)");
@@ -108,7 +141,7 @@ test("the full demo draws three calm limits", () => {
   const view = viewOf(demo("full", NOW).claude, NOW);
   assert.equal(view.state, "ready");
   assert.deepEqual(view.rows.map((r) => r.name), ["Session (5h)", "Weekly (all models)", "Weekly (Fable)"]);
-  assert.equal(view.rows[0].resets, "resets Fri 04 Dec 17:10 · in 2 h 14 min");
+  assert.equal(view.rows[0].resets, "resets Fri 04 Dec 17:10 · in 2 h 14 min · even pace 55%");
   assert.deepEqual(viewOf(demo(true, NOW).claude, NOW), view);
 });
 
