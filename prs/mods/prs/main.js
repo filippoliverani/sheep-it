@@ -4,11 +4,13 @@ import { theme, settings, nextCommand, props, shared, setShared, closeOverlay, o
 import { config, configure, listingOf } from "./settings.js";
 import { fill, fitsRead, resultOf, statusOf, opens, readyUnseen, startOf, STARTS, DEMO_REVIEWS } from "./review.js";
 import { pullOf, launch, runFiles, alive, stop, headOf, addressInput, worktreeState } from "./runs.js";
-import { commentsOf, triageOf, fixOf, blockedOf, addressStatusOf, addressOpens, canAddress, DEMO_ADDRESS } from "./address.js";
+import { commentsOf, triageOf, fixOf, blockedOf, runningBeside, addressStatusOf, addressOpens, canAddress, DEMO_ADDRESS } from "./address.js";
 import { prefillOf } from "./answers.js";
 import { cliOf } from "./agents.js";
+import { qaResultOf, countsOf, qaStatusOf, qaOpens, DEMO_QA } from "./qa.js";
 import { Review } from "./review-view.js";
 import { Address } from "./address-view.js";
+import { Qa } from "./qa-view.js";
 import { Checks } from "./checks-view.js";
 import { failedOf, MARKS } from "./checks.js";
 import { load, detail, reply, resolve, approve, merge, worktreeFor, spaceAt, treesOf, SOURCES, DEMO, DEMO_DETAIL, DEMO_ARCHIVED } from "./data.js";
@@ -101,13 +103,29 @@ const KINDS = {
     extra: async (r) => ({ fixed: await headOf(r.worktree) }),
     toast: { ready: "Fixes ready", command: "address" },
   },
+  // `ended`, the worktree's commit once the run is read as finished, beside `at`, its commit at the start, tells
+  // whether another run or the person moved the worktree under the steps.
+  qa: {
+    name: "qa", key: "prs.qa", folder: "qa", schema: "qa.schema.json", settings: () => config.qa, inputs: [],
+    read: (files) => {
+      const got = qaResultOf(files);
+      return got.ok ? { ok: true, counts: { ...countsOf(got.report), unreadable: got.unreadable }, session: got.session } : got;
+    },
+    extra: async (r) => ({ ended: await headOf(r.worktree) }),
+    toast: { ready: "QA ready", command: "qa" },
+  },
 };
 // The app side of each start in STARTS: the kind of run it launches, the index entry it checks, its name in toasts,
 // how it launches once the worktree and diff are in hand (true when it did), and the dialog that follows it.
+// `capped` runs have a dialog that reads the diff back, so their diff must fit `readTextFile`.
 const RUNS = {
-  review: { kind: KINDS.review, what: "Agent review", entry: (host, url) => host.reviews()[url], launch: (host, at) => host.launchReview(at), open: (host, item) => host.openReview(item) },
-  address: { kind: KINDS.triage, what: "Address review", entry: (host, url) => host.addressEntryOf(url), launch: (host, at) => host.launchTriage(at), open: (host, item) => host.openAddress(item) },
+  review: { kind: KINDS.review, what: "Agent review", capped: true, entry: (host, url) => host.reviews()[url], launch: (host, at) => host.launchReview(at), open: (host, item) => host.openReview(item) },
+  address: { kind: KINDS.triage, what: "Address review", capped: true, entry: (host, url) => host.addressEntryOf(url), launch: (host, at) => host.launchTriage(at), open: (host, item) => host.openAddress(item) },
+  qa: { kind: KINDS.qa, what: "QA run", entry: (host, url) => host.qaEntryOf(url), launch: (host, at) => host.launchQa(at), open: (host, item) => host.openQa(item) },
 };
+// The dialogs a window draws instead of the list, by their prop: the run index each follows and the view that draws it.
+// A "ready" toast's command `<prop>-<token>` opens one.
+const DIALOGS = { review: { key: "prs.reviews", view: Review }, address: { key: "prs.address", view: Address }, qa: { key: "prs.qa", view: Qa } };
 const RUN_KEYS = [...new Set(Object.values(KINDS).map((k) => k.key))];
 const running = () => RUN_KEYS.some((key) => Object.values(shared(key) ?? {}).some((r) => r.status === "running"));
 
@@ -184,20 +202,12 @@ export default class Prs extends View {
     this.busy = null;
     this.note = null;
     this.copied = null;
-    if (p.review) {
+    // `this.review` is whichever dialog this window draws.
+    const dialog = Object.keys(DIALOGS).find((k) => p[k]);
+    if (dialog) {
       this.handle = cx.focus_handle();
       this.handle.focus();
-      this.review = new Review(this, p.review, this.demo);
-      if (this.demo) return this.review.init(cx);
-      cx.timer.after(600, () => this.handle.focus());
-      this.start(cx, (cx) => this.review.init(cx));
-      return;
-    }
-    // The address dialog takes the review dialog's place: `this.review` is whichever dialog this window draws.
-    if (p.address) {
-      this.handle = cx.focus_handle();
-      this.handle.focus();
-      this.review = new Address(this, p.address, this.demo);
+      this.review = new DIALOGS[dialog].view(this, p[dialog], this.demo);
       if (this.demo) return this.review.init(cx);
       cx.timer.after(600, () => this.handle.focus());
       this.start(cx, (cx) => this.review.init(cx));
@@ -285,12 +295,11 @@ export default class Prs extends View {
     cx.notify();
   }
 
-  // `review-<token>` and `address-<token>` (the "ready" toasts) name a pull request by its run, which can outlive its row.
+  // `<dialog>-<token>` (the "ready" toasts, one per key of DIALOGS) names a pull request by its run, which can outlive its row.
   commandedOf(command) {
-    const kind = ["review", "address"].find((k) => command.startsWith(`${k}-`));
+    const kind = Object.keys(DIALOGS).find((k) => command.startsWith(`${k}-`));
     if (!kind) return null;
-    const key = kind === "review" ? "prs.reviews" : "prs.address";
-    const url = urlFor(command.slice(kind.length + 1), Object.keys(shared(key) ?? {}).map((url) => ({ url })));
+    const url = urlFor(command.slice(kind.length + 1), Object.keys(shared(DIALOGS[kind].key) ?? {}).map((url) => ({ url })));
     return url ? { kind, url } : null;
   }
 
@@ -414,7 +423,8 @@ export default class Prs extends View {
   dock() {
     const d = shared("prs.data");
     const alerts = (shared("prs.opened") ?? 0) > (d?.at ?? 0) ? 0 : d?.unread?.length ?? 0;
-    const n = alerts + readyUnseen(shared("prs.reviews"), shared("prs.drafts")) + readyUnseen(shared("prs.address"), shared("prs.answers"));
+    const n = alerts + readyUnseen(shared("prs.reviews"), shared("prs.drafts")) + readyUnseen(shared("prs.address"), shared("prs.answers"))
+      + readyUnseen(shared("prs.qa"), shared("prs.qaKept"));
     setBadge(n ? String(n) : null);
   }
 
@@ -425,6 +435,11 @@ export default class Prs extends View {
   // A pull request's `prs.address` entry: its latest triage or fix run.
   addressEntryOf(url) {
     return (this.demo ? DEMO_ADDRESS : shared("prs.address") ?? {})[url] ?? null;
+  }
+
+  // A pull request's `prs.qa` entry: its latest QA run.
+  qaEntryOf(url) {
+    return (this.demo ? DEMO_QA : shared("prs.qa") ?? {})[url] ?? null;
   }
 
   answersOf(url) {
@@ -438,7 +453,7 @@ export default class Prs extends View {
     return r && posted?.run === r.run ? { ...r, posted } : r ?? null;
   }
 
-  // The only writer of each run index (`prs.reviews`, `prs.address`); read at write time, as `look()` does for `prs.data`.
+  // The only writer of each run index (`prs.reviews`, `prs.address`, `prs.qa`); read at write time, as `look()` does for `prs.data`.
   track(key, updates) {
     setShared(key, { ...shared(key), ...updates });
   }
@@ -495,7 +510,7 @@ export default class Prs extends View {
       try {
         const worktree = await worktreeFor(repo, item);
         const { head, patch } = await pullOf(item.url);
-        if (!fitsRead(patch)) throw new Error(`Its diff is over 1 MiB, more than the ${name} dialog can read`);
+        if (run.capped && !fitsRead(patch)) throw new Error(`Its diff is over 1 MiB, more than the ${name} dialog can read`);
         // From the list, follow the run in its dialog; a dialog follows its own re-run.
         if (await run.launch(this, { item, worktree, head, patch, ok, ask }) && !this.review) run.open(this, item);
       } catch (e) {
@@ -517,10 +532,27 @@ export default class Prs extends View {
     return true;
   }
 
+  // Launches a QA run, unless the worktree is not at the pull request's head and that was not confirmed. A QA run
+  // starts on a dirty worktree and beside a review or a triage, never beside a fix run (`runningBeside`); `at` records the worktree's commit at the start.
+  async launchQa({ item, worktree, head, patch, ok, ask }) {
+    const beside = runningBeside({ kind: "qa", worktree, runs: this.runningEntries() });
+    if (beside) {
+      this.note = beside;
+      return false;
+    }
+    const at = await headOf(worktree);
+    if (at !== head && !ok["qa-tree"]) {
+      ask("qa-tree", `The worktree is at ${String(at).slice(0, 7)}, the pull request at ${head.slice(0, 7)}`);
+      return false;
+    }
+    await this.launchRun(KINDS.qa, item, worktree, head, { "diff.patch": patch }, { at });
+    return true;
+  }
+
   // Launches a triage of the comments others left, unless the worktree is blocked or nothing is left to address.
   async launchTriage({ item, worktree, head, patch }) {
     const state = await worktreeState(worktree);
-    const blocked = blockedOf({ rebasing: state.rebasing, detached: state.detached, dirty: state.dirty, at: state.head, head, worktree, runs: this.runningEntries(), number: item.number });
+    const blocked = blockedOf({ kind: "triage", rebasing: state.rebasing, detached: state.detached, dirty: state.dirty, at: state.head, head, worktree, runs: this.runningEntries(), number: item.number });
     if (blocked) {
       this.note = blocked;
       return false;
@@ -585,7 +617,17 @@ export default class Prs extends View {
     this.startRun("address", item, cx);
   }
 
-  // The worktree's runs that block another: every running entry of both run indexes.
+  openQa(item) {
+    if (item) openOverlay({ ...DIALOG, props: { qa: item.url, ...(this.demo ? { demo: true } : {}) } });
+  }
+
+  // ⇧Q on a row: open a running or ready QA run, else start one.
+  qa(item, cx) {
+    if (qaOpens(this.qaEntryOf(item?.url))) return this.openQa(item);
+    this.startRun("qa", item, cx);
+  }
+
+  // The runs that may block another in a worktree: every entry of the run indexes; `blockedOf` picks the ones that do.
   runningEntries() {
     return RUN_KEYS.flatMap((key) => Object.values(shared(key) ?? {}));
   }
@@ -599,7 +641,7 @@ export default class Prs extends View {
     cx.spawn(async (cx) => {
       try {
         const state = await worktreeState(triage.worktree);
-        const blocked = blockedOf({ rebasing: state.rebasing, detached: state.detached, dirty: state.dirty, at: state.head, head: triage.head, worktree: triage.worktree, runs: this.runningEntries(), number: item.number });
+        const blocked = blockedOf({ kind: "fix", rebasing: state.rebasing, detached: state.detached, dirty: state.dirty, at: state.head, head: triage.head, worktree: triage.worktree, runs: this.runningEntries(), number: item.number });
         if (blocked) this.note = blocked;
         else await this.launchRun(KINDS.fix, item, triage.worktree, triage.head, { "plans.json": JSON.stringify({ plans }, null, 2) }, { triage, asked: plans.length });
       } catch (e) {
@@ -820,8 +862,9 @@ export default class Prs extends View {
     if (this.confirm) {
       const c = this.confirm;
       this.confirm = null;
-      const run = c.kind.startsWith("review") || c.kind.startsWith("address");
-      const again = c.kind.startsWith("review") ? shifted(e, "r") : c.kind.startsWith("address") ? shifted(e, "f") : c.kind === "resolve" && k === "x";
+      const start = STARTS[c.kind.split("-")[0]];
+      const run = Boolean(start);
+      const again = start ? shifted(e, start.letter.toLowerCase()) : c.kind === "resolve" && k === "x";
       if (again || (k === "enter" && !run)) this.confirmed(c, cx);
       if (again || k === "enter" || k === "x" || k === "escape") {
         cx.stop_propagation();
@@ -857,6 +900,7 @@ export default class Prs extends View {
     else if (k === "d") { if (item) cx.open_url(diffOf(item).url); }
     else if (shifted(e, "r")) this.agent(item, cx);
     else if (shifted(e, "f")) { if (canAddress(item, this.addressEntryOf(item?.url)) && (this.demo || checkoutOf(item))) this.address(item, cx); }
+    else if (shifted(e, "q")) { if (item && (this.demo || checkoutOf(item))) this.qa(item, cx); }
     else if (k === "r") this.again(cx);
     else if (shifted(e, "a")) { if (this.canApprove(item) && !this.busy) this.confirm = { kind: "approve", url: item.url }; }
     else if (shifted(e, "m")) { if (this.canMerge(item) && !this.busy) this.confirm = { kind: "merge", url: item.url }; }
@@ -917,6 +961,7 @@ export default class Prs extends View {
     const marked = !r.archived && changedSince(i, this.since);
     const address = this.addressEntryOf(i.url);
     const agent = address ? addressStatusOf(address, this.answersOf(i.url), Date.now()) : statusOf(this.entryOf(i.url), Date.now());
+    const qa = qaStatusOf(this.qaEntryOf(i.url), Date.now());
     return h_flex().id(`row-${r.id}`).h(26).flex_none().mx(4).px(8).gap(8).items_center().rounded(7).cursor_pointer()
       .when(on, (el) => el.bg(t.selected))
       .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
@@ -933,13 +978,16 @@ export default class Prs extends View {
       .when(!i.mine, (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(`by ${i.author}`)))
       .when(Boolean(agent), (el) => el.child(h_flex().id(`agent-${r.id}`).flex_none().gap(3).items_center().text_size(11).text_color(t[agent.color]).tooltip(agent.tip)
         .child(this.glyph(agent, 10, t)).when(Boolean(agent.count), (el) => el.child(agent.count ?? ""))))
+      .when(Boolean(qa), (el) => el.child(h_flex().id(`qa-${r.id}`).flex_none().gap(3).items_center().text_size(11).text_color(t[qa.color]).tooltip(qa.tip)
+        .child(div().text_color(t.dim).child("QA")).child(this.glyph(qa, 10, t)).when(Boolean(qa.count), (el) => el.child(qa.count ?? ""))))
       .child(div().flex_none().text_size(11).text_color(r.archived ? t.dim : t[color]).child(label))
       .when(i.group === "waiting", (el) => el.child(div().flex_none().w(26).text_right().text_size(11).text_color(t.dim).child(ageOf(i.updatedAt))));
   }
 
   // A run's state as an icon: a spinner while it runs, a pen when ready, `compare` when fixes are ready to check,
-  // `!` when failed, a check once posted.
+  // `!` when failed, a check once posted, and a QA run's worst result as its mark.
   glyph(s, size, t) {
+    if (s.glyph === "mark") return div().flex_none().text_color(t[s.color]).child(s.mark);
     if (s.glyph === "alert") return div().flex_none().text_color(t[s.color]).child("!");
     const icon = { spinner: "spinner", pen: "square-pen", check: "circle-check", compare: "git-compare" }[s.glyph];
     return svg(`mods/prs/${icon}.svg`).size(size).flex_none().text_color(s.glyph === "spinner" ? t.working : t[s.color])
@@ -1148,6 +1196,7 @@ export default class Prs extends View {
     const ids = commentIds(d.comments);
     const agent = statusOf(this.entryOf(i.url), Date.now());
     const addressed = addressStatusOf(this.addressEntryOf(i.url), this.answersOf(i.url), Date.now());
+    const qa = qaStatusOf(this.qaEntryOf(i.url), Date.now());
     return pane
       .child(h_flex().flex_none().gap(8).items_start()
         .child(div().flex_1().min_w(0).text_size(TITLE).font_semibold().text_color(t.foreground).child(this.plain(`sel-title-${i.url}`, i.title, t.foreground)))
@@ -1182,6 +1231,7 @@ export default class Prs extends View {
             .child(`${d.deployment.environment.length > 24 ? `${d.deployment.environment.slice(0, 23)}…` : d.deployment.environment} ↗`))))
       .when(Boolean(agent), (el) => el.child(this.agentLine(i, agent, t)))
       .when(Boolean(addressed), (el) => el.child(this.agentLine(i, addressed, t, "address", !agent?.action)))
+      .when(Boolean(qa), (el) => el.child(this.agentLine(i, qa, t, "qa", !agent?.action && !addressed?.action)))
       .when(Boolean(row.archived), (el) => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child("Archived: hidden until something changes · x lists it again")))
       .when(!row.archived && changedSince(i, this.since), (el) => el.child(h_flex().flex_none().gap(6).items_center().text_size(11.5).text_color(t.dim)
         .child(div().size(6).flex_none().rounded_full().bg(t.accent))
@@ -1252,11 +1302,13 @@ export default class Prs extends View {
     const addressed = item && this.addressEntryOf(item.url);
     const address = !(item && canAddress(item, addressed) && (this.demo || checkoutOf(item))) ? null
       : addressOpens(addressed) ? "open address review" : addressed?.status === "failed" ? "retry address review" : "address review";
+    const qaEntry = item && this.qaEntryOf(item.url);
+    const qa = !(item && (this.demo || checkoutOf(item))) ? null : qaOpens(qaEntry) ? "open QA" : qaEntry?.status === "failed" ? "retry QA" : "run QA";
     // Most needed first: the footer drops hints from the end when they do not fit.
     const keys = [item && (checkoutOf(item) ? ["⏎", "open worktree"] : ["⏎", "open in browser"]),
       this.canApprove(item) && [`${shift()}A`, "approve"], this.canMerge(item) && [`${shift()}M`, "merge"],
       item && failedOf(this.detailOf(item.url)?.checks).length > 0 && ["f", "check log"],
-      item && review && [`${shift()}R`, review], address && [`${shift()}F`, address],
+      item && review && [`${shift()}R`, review], address && [`${shift()}F`, address], item && qa && [`${shift()}Q`, qa],
       this.threadsOf(item?.url).length && ["l", "threads"], handoff && ["a", `${handoff[1]} with ${config.agent[0]}`],
       listed && item && (archivedNow(item, this.marks()) ? ["x", "list again"] : ["x", "archive"]),
       listed && apart(this.data()?.items ?? [], this.marks()).open.some((i) => changedSince(i, this.since)) && ["n", "next changed"],

@@ -127,6 +127,21 @@ test("an empty review is refused", () => {
   assert.deepEqual(payloadOf({ review: REVIEW, entry, lines: LINES, commit: "abc123", mine: false }), { error: "Nothing to post: keep a draft or write a body" });
 });
 
+test("a QA note goes at the end of the body", () => {
+  let entry = decided(fresh(), "f2", "edit", "Is 90 right?");
+  entry = { ...entry, verdict: "request-changes" };
+  const extra = "**QA** at `abc1234`\n\n**Failed: Refunds**\n\nprinted `false`\n";
+  assert.equal(payloadOf({ review: REVIEW, entry, lines: LINES, commit: "abc123", mine: false, extra }).payload.body,
+    "Thanks.\n\n`b.rb:90` Is 90 right?\n\n**QA** at `abc1234`\n\n**Failed: Refunds**\n\nprinted `false`");
+  assert.equal(payloadOf({ review: REVIEW, entry, lines: LINES, commit: "abc123", mine: false, extra: "" }).payload.body, "Thanks.\n\n`b.rb:90` Is 90 right?");
+});
+
+test("a QA note alone is enough to post", () => {
+  const entry = { ...decided(fresh(), "f1", "drop"), body: "  " };
+  assert.deepEqual(payloadOf({ review: REVIEW, entry, lines: LINES, commit: "abc123", mine: false, extra: "**QA** at `abc1234`" }),
+    { payload: { commit_id: "abc123", event: "COMMENT", body: "**QA** at `abc1234`", comments: [] } });
+});
+
 test("a re-run sets kept and edited drafts aside as undecided, keeps set-aside ones not dropped, and forgets undecided and dropped findings", () => {
   let old = { ...fresh(), opened: 7, body: "Mine.", verdict: "approve", aside: [
     { id: "a0", path: "z.rb", line: 1, text: "older", state: "kept" },

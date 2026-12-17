@@ -100,13 +100,17 @@ export const READS = Object.keys(READERS);
 // The output format of a run whose meta.json names none: every run started before formats were recorded was Claude's.
 export const READS_BEFORE = "claude";
 
-// One preset per CLI: `label` names it in the write-access question, `short` in the limits question, `agent` is the hand-off's argv.
+// One preset per CLI: `label` names it in the write-access question, `short` in the limits question, `agent` is the hand-off's argv,
+// and `review`, `triage`, `fix` and `qa` are the headless runs' commands.
 // `readOnly` is true when `review` and `triage` carry the CLI's own read-only flag. A preset sets no model where the CLI has a default.
 // Codex's `workspace-write` sandbox keeps a worktree's `.git` read-only, so its fix run, which must commit, runs unsandboxed
 // (`danger-full-access`); requests for approval are still refused (2026-12-16).
 // Antigravity ignores stdin, so its prompt goes in as an argument. Its read-only candidates (`--mode plan`, `--sandbox`)
 // refused a write but also left the answer empty, so it runs without one and asks a second key (2026-12-16).
 // Grok's `--permission-mode plan` put the answer in a plan instead of its text, so it gets read-only tools instead.
+// A QA run must run the pull request's tests and scripts: `qa` is the least privileged argv that ran a shell command
+// headless in the probe of 2026-12-17, else the `fix` argv. Headless Copilot denies the shell unless allowed, so its
+// `qa` pre-approves shell commands only (`--allow-tool=shell`, re-probed 2026-12-17); Grok was not probed (usage limit).
 const CLAUDE_RUN = ["claude", "-p", "--model", "opus", "--output-format", "json", "--json-schema", "{schema}"];
 const CODEX_RUN = ["codex", "exec", "--json", "--output-schema", "{schemaFile}", "-o", "{out}"];
 const AGY_RUN = ["agy", "-p", "{prompt}", "--output-format", "json", "--json-schema", "{schemaFile}"];
@@ -116,32 +120,33 @@ export const DEFAULT_CLI = "claude";
 export const CLIS = {
   claude: {
     label: "Claude Code", short: "Claude", agent: ["claude"], reads: "claude", readOnly: true,
-    review: CLAUDE_RUN, triage: [...CLAUDE_RUN, "--tools", "Read,Grep,Glob", "--allowedTools", "Read,Grep,Glob"], fix: CLAUDE_RUN,
+    review: CLAUDE_RUN, triage: [...CLAUDE_RUN, "--tools", "Read,Grep,Glob", "--allowedTools", "Read,Grep,Glob"], fix: CLAUDE_RUN, qa: CLAUDE_RUN,
     resume: ["claude", "--resume", "{session}"],
   },
   codex: {
     label: "Codex", short: "Codex", agent: ["codex"], reads: "codex", readOnly: true,
     review: [...CODEX_RUN, "-s", "read-only", "-"], triage: [...CODEX_RUN, "-s", "read-only", "-"], fix: [...CODEX_RUN, "-s", "danger-full-access", "-"],
+    qa: [...CODEX_RUN, "-s", "workspace-write", "-"],
     resume: ["codex", "resume", "{session}"],
   },
   opencode: {
     label: "opencode", short: "opencode", agent: ["opencode"], reads: "opencode", readOnly: true,
-    review: ["opencode", "run", "--format", "json", "--agent", "plan"], triage: ["opencode", "run", "--format", "json", "--agent", "plan"], fix: ["opencode", "run", "--format", "json"],
+    review: ["opencode", "run", "--format", "json", "--agent", "plan"], triage: ["opencode", "run", "--format", "json", "--agent", "plan"], fix: ["opencode", "run", "--format", "json"], qa: ["opencode", "run", "--format", "json"],
     resume: ["opencode", "--session", "{session}"],
   },
   copilot: {
     label: "GitHub Copilot", short: "Copilot", agent: ["copilot"], reads: "copilot", readOnly: true,
-    review: ["copilot", "--output-format", "json", "--deny-tool=write", "--deny-tool=shell"], triage: ["copilot", "--output-format", "json", "--deny-tool=write", "--deny-tool=shell"], fix: ["copilot", "--output-format", "json"],
+    review: ["copilot", "--output-format", "json", "--deny-tool=write", "--deny-tool=shell"], triage: ["copilot", "--output-format", "json", "--deny-tool=write", "--deny-tool=shell"], fix: ["copilot", "--output-format", "json"], qa: ["copilot", "--output-format", "json", "--allow-tool=shell"],
     resume: ["copilot", "--resume={session}"],
   },
   agy: {
     label: "Antigravity", short: "Antigravity", agent: ["agy"], reads: "agy", readOnly: false,
-    review: AGY_RUN, triage: AGY_RUN, fix: AGY_RUN,
+    review: AGY_RUN, triage: AGY_RUN, fix: AGY_RUN, qa: AGY_RUN,
     resume: ["agy", "--conversation", "{session}"],
   },
   grok: {
     label: "Grok", short: "Grok", agent: ["grok"], reads: "grok", readOnly: true,
-    review: ["grok", "--output-format", "json", "--tools", "read_file,grep,list_dir", "-p"], triage: ["grok", "--output-format", "json", "--tools", "read_file,grep,list_dir", "-p"], fix: ["grok", "--output-format", "json", "-p"],
+    review: ["grok", "--output-format", "json", "--tools", "read_file,grep,list_dir", "-p"], triage: ["grok", "--output-format", "json", "--tools", "read_file,grep,list_dir", "-p"], fix: ["grok", "--output-format", "json", "-p"], qa: ["grok", "--output-format", "json", "-p"],
     resume: ["grok", "--resume={session}"],
   },
 };
@@ -154,6 +159,11 @@ export function readOf(reads, stdout) {
 // The second-key question before a review or triage that runs without a read-only mode.
 export function writesSay(cli, run) {
   return `${CLIS[cli]?.label ?? cli} has no read-only mode: this ${run} can edit files and run commands in the worktree, and it reads text others wrote`;
+}
+
+// The second-key question before every QA run whose command is not held to read-only: it runs the pull request's code.
+export function qaSay(cli, number) {
+  return `QA runs the code of #${number} and its commands in the worktree, and reads text others wrote: ${CLIS[cli]?.label ?? cli} is not held to read-only`;
 }
 
 const program = (path) => String(path ?? "").split("/").pop();

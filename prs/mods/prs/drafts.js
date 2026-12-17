@@ -147,10 +147,11 @@ export const bodyLineOf = (d) => `\`${d.path}:${d.line}\` ${d.text}`;
 
 // The one GitHub review the person submits: kept and edited drafts only, inline when on the diff, else in the body.
 // GitHub refuses Approve and Request changes on your own pull request, so `mine` posts a Comment.
-export function payloadOf({ review, entry, lines, commit, mine }) {
+// `extra` is markdown that ends the body: the QA steps the person added.
+export function payloadOf({ review, entry, lines, commit, mine, extra = "" }) {
   const kept = draftsOf(review, entry, lines).filter(posts);
   const own = (entry?.body ?? review.body).trim();
-  const body = [own, ...kept.filter((d) => !d.onDiff).map(bodyLineOf)].filter(Boolean).join("\n\n");
+  const body = [own, ...kept.filter((d) => !d.onDiff).map(bodyLineOf), extra.trim()].filter(Boolean).join("\n\n");
   const comments = kept.filter((d) => d.onDiff).map((d) => ({ path: d.path, line: d.line, side: "RIGHT", body: d.text }));
   if (!body && !comments.length) return { error: "Nothing to post: keep a draft or write a body" };
   const event = mine ? "COMMENT" : EVENTS[entry?.verdict ?? review.verdict];

@@ -1,6 +1,6 @@
 // The agent review's contract: the command it runs, the answer it reads back, and what the list says about a run.
 // Imports neither `herdr` nor `gpui-kit`, so its rules run under node.
-import { readOf, READS_BEFORE, writesSay, limitsSay } from "./agents.js";
+import { readOf, READS_BEFORE, writesSay, qaSay, limitsSay } from "./agents.js";
 
 // Each `{name}` of `vars` becomes its value; other braces stay (a schema or a prompt has its own).
 // One argv element in, one out: a title or URL cannot split into more arguments.
@@ -159,8 +159,9 @@ export function nearOf(limits, now) {
   return { names, age: seen ? `${spanOf(now - seen)} ago` : "age unknown" };
 }
 
-// The two runs started from the list: ⇧R an agent review, ⇧F an address review (its triage). `again` says what the
-// second key does after a question; after any other question it starts the run.
+// The runs started from the list: ⇧R an agent review, ⇧F an address review (its triage), ⇧Q a QA run. `again` says what
+// the second key does after a question; after any other question it starts the run. `writes`, when given, is the
+// question before a run whose command is not read-only.
 export const STARTS = {
   review: {
     letter: "R", run: "review", starts: "starts the review", again: { "review-tree": "reviews anyway", "review-stop": "stops it" },
@@ -172,6 +173,12 @@ export const STARTS = {
     doing: (entry) => (entry.kind === "fix" ? "Fixing" : "Triaging"),
     redo: (n, number) => `Re-run the triage of #${number}? ${n} ${n === 1 ? "decision carries" : "decisions carry"} over, marked to check again`,
   },
+  qa: {
+    letter: "Q", run: "QA run", starts: "starts QA", again: { "qa-tree": "runs QA anyway", "qa-stop": "stops it", "qa-aside": "re-runs QA" },
+    doing: () => "Running QA on",
+    redo: (n, number) => `Re-run QA of #${number}? ${n} ${n === 1 ? "step you added to the review is" : "steps you added to the review are"} forgotten`,
+    writes: qaSay,
+  },
 };
 
 // What a start of `name` does next, one question at a time: stop the run already going, then confirm a re-run, a CLI
@@ -182,7 +189,7 @@ export function startOf(name, { entry, ok = {}, redo = 0, number, now, readOnly,
   const start = STARTS[name];
   if (entry?.status === "running") return ok[`${name}-stop`] ? { stop: true } : { ask: `${name}-stop`, say: `${start.doing(entry)} #${number} · ${spanOf(now - entry.started)}. Stop it?` };
   if (redo && !ok[`${name}-aside`]) return { ask: `${name}-aside`, say: start.redo(redo, number) };
-  if (!readOnly && !ok[`${name}-writes`]) return { ask: `${name}-writes`, say: writesSay(cli, start.run) };
+  if (!readOnly && !ok[`${name}-writes`]) return { ask: `${name}-writes`, say: start.writes ? start.writes(cli, number) : writesSay(cli, start.run) };
   const near = nearOf(limits, now);
   if (near && !ok[name]) return { ask: name, say: limitsSay(cli, near) };
   return { go: true };

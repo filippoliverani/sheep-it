@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { commentsOf, triageOf, fixOf, blockedOf, pushArgsOf, rerequestOf, addressStatusOf, addressOpens, canAddress, patchFiles, DEMO_COMMENTS, DEMO_TRIAGE, DEMO_FIX } from "./address.js";
+import { commentsOf, triageOf, fixOf, blockedOf, runningBeside, pushArgsOf, rerequestOf, addressStatusOf, addressOpens, canAddress, patchFiles, DEMO_COMMENTS, DEMO_TRIAGE, DEMO_FIX } from "./address.js";
 
 const MIN = 60000;
 const user = (login) => ({ login, __typename: "User" });
@@ -154,7 +154,7 @@ test("the live diff splits by file and hunk, and a deleted file is left out", ()
 });
 
 test("a rebase in progress, a detached HEAD, a dirty worktree, another commit or another run in it blocks the start, in that order", () => {
-  const base = { rebasing: false, detached: false, dirty: false, at: "c3c3c3c9", head: "c3c3c3c9", worktree: "/wt/3", runs: [], number: 3 };
+  const base = { rebasing: false, detached: false, dirty: false, at: "c3c3c3c9", head: "c3c3c3c9", worktree: "/wt/3", runs: [], number: 3, kind: "fix" };
   const review = { kind: "review", status: "running", worktree: "/wt/3" };
   assert.equal(blockedOf(base), null);
   assert.equal(blockedOf({ ...base, rebasing: true, detached: true, dirty: true }), "The worktree of #3 is in the middle of a rebase: finish or abort it first");
@@ -166,6 +166,17 @@ test("a rebase in progress, a detached HEAD, a dirty worktree, another commit or
   assert.equal(blockedOf({ ...base, runs: [{ kind: "fix", status: "running", worktree: "/wt/3" }] }), "A fix run is running in this worktree");
   assert.equal(blockedOf({ ...base, runs: [{ kind: "triage", status: "running", worktree: "/wt/3" }] }), "A triage run is running in this worktree");
   assert.equal(blockedOf({ ...base, runs: [{ kind: "fix", status: "ready", worktree: "/wt/3" }, { kind: "fix", status: "running", worktree: "/wt/4" }] }), null);
+});
+
+test("a QA run and a fix run keep apart in a worktree, and QA starts beside a review or a triage", () => {
+  const qa = { kind: "qa", status: "running", worktree: "/wt/3" };
+  const fix = { kind: "fix", status: "running", worktree: "/wt/3" };
+  const base = { rebasing: false, detached: false, dirty: false, at: "c3c3c3c9", head: "c3c3c3c9", worktree: "/wt/3", number: 3 };
+  assert.equal(blockedOf({ ...base, kind: "triage", runs: [qa] }), null);
+  assert.equal(blockedOf({ ...base, kind: "fix", runs: [qa] }), "A QA run is running in this worktree");
+  assert.equal(runningBeside({ kind: "qa", worktree: "/wt/3", runs: [fix] }), "A fix run is running in this worktree");
+  assert.equal(runningBeside({ kind: "qa", worktree: "/wt/3", runs: [{ ...fix, worktree: "/wt/4" }, { ...fix, status: "ready" }] }), null);
+  for (const kind of ["review", "triage", "qa"]) assert.equal(runningBeside({ kind: "qa", worktree: "/wt/3", runs: [{ kind, status: "running", worktree: "/wt/3" }] }), null);
 });
 
 test("the push leases the head the fixes started from, on the branch's own remote", () => {

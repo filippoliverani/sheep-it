@@ -297,3 +297,21 @@ test("a start asks one question at a time: stop, then re-run, then write access,
   assert.equal(startOf("address", { ...all, entry: null, ok: { "address-aside": true } }).ask, "address-writes");
   assert.equal(startOf("address", { ...all, entry: null, ok: { "address-aside": true, "address-writes": true } }).ask, "address");
 });
+
+test("a QA start asks before running the pull request's code", () => {
+  assert.deepEqual(startOf("qa", { ...CLEAR, readOnly: false }),
+    { ask: "qa-writes", say: "QA runs the code of #12 and its commands in the worktree, and reads text others wrote: Claude Code is not held to read-only" });
+});
+
+test("a confirmed QA start goes", () => {
+  assert.deepEqual(startOf("qa", { ...CLEAR, readOnly: false, ok: { "qa-writes": true } }), { go: true });
+});
+
+test("a QA re-run with added steps asks first", () => {
+  assert.deepEqual(startOf("qa", { ...CLEAR, readOnly: false, redo: 2 }), { ask: "qa-aside", say: "Re-run QA of #12? 2 steps you added to the review are forgotten" });
+  assert.equal(startOf("qa", { ...CLEAR, readOnly: false, redo: 1 }).say, "Re-run QA of #12? 1 step you added to the review is forgotten");
+});
+
+test("a running QA run asks to stop", () => {
+  assert.deepEqual(startOf("qa", { ...CLEAR, entry: { status: "running", kind: "qa", started: NOW - 240_000 } }), { ask: "qa-stop", say: "Running QA on #12 · 4m. Stop it?" });
+});

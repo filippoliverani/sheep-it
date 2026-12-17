@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { readOf, READS, CLIS, writesSay, cliOf, limitsSay } from "./agents.js";
+import { readOf, READS, CLIS, writesSay, qaSay, cliOf, limitsSay } from "./agents.js";
 
 // The shape `claude -p --output-format json --json-schema …` printed in probe A1 (2026-12-15), trimmed; the same literal as in review.test.js.
 const CLAUDE = {
@@ -170,6 +170,22 @@ test("a read-only preset carries its flag on review and triage", () => {
     assert.ok(preset.triage.includes(READ_ONLY[name]), `${name} triage`);
     if (name !== "claude") assert.ok(preset.review.includes(READ_ONLY[name]), `${name} review`);
   }
+});
+
+test("every preset has a qa command that carries no read-only flag", () => {
+  for (const [name, preset] of Object.entries(CLIS)) {
+    assert.ok(Array.isArray(preset.qa) && preset.qa.length, `${name} qa`);
+    if (name !== "claude") assert.ok(!preset.qa.includes(READ_ONLY[name]), `${name} qa`);
+  }
+});
+
+// Headless copilot denies the shell unless a flag allows it; with this one it ran the test in the probe of 2026-12-17.
+test("copilot's qa command allows the shell and nothing wider", () => {
+  assert.deepEqual(CLIS.copilot.qa, ["copilot", "--output-format", "json", "--allow-tool=shell"]);
+});
+
+test("the QA question names the pull request and the CLI", () => {
+  assert.equal(qaSay("codex", 12), "QA runs the code of #12 and its commands in the worktree, and reads text others wrote: Codex is not held to read-only");
 });
 
 test("the presets are the six names", () => {

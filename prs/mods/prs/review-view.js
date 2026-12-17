@@ -7,6 +7,7 @@ import { config } from "./settings.js";
 import { fill, resultOf, spanOf, plural, DEMO_REVIEW, DEMO_FILES, DEMO_REVIEWS } from "./review.js";
 import { linesOf, hunkAt, outlineOf, tally, startAt, elide, decided, keptOnLeave, draftsOf, posts, carriedOf, bodyLineOf, payloadOf, entryFor, DEMO_PATCH } from "./drafts.js";
 import { runFiles, postReview, commitsSince } from "./runs.js";
+import { qaResultOf, keptFor, qaNoteOf, movedOf, DEMO_QA, DEMO_QA_RUN, DEMO_QA_KEPT } from "./qa.js";
 import { hunkRows, langOf } from "./code.js";
 import { spaceAt, DEMO } from "./data.js";
 import { mac, shift, shifted, confirmLine } from "./keys.js";
@@ -26,6 +27,14 @@ const FOLLOW_MS = 5000;
 
 const bare = (text) => String(text ?? "").split("\n")[0].replace(/`/g, "");
 const labelOf = (verdict) => VERDICTS.find(([v]) => v === verdict)?.[1] ?? verdict;
+// What the QA note in the body depends on: the QA run, its state and the steps the person added.
+const stampOf = (url) => JSON.stringify([shared("prs.qa")?.[url]?.run, shared("prs.qa")?.[url]?.status, shared("prs.qaKept")?.[url]?.kept]);
+
+// `this.qa` from a read QA run, the person's `prs.qaKept` entry and the run's entry: null when no step is added.
+function qaPartOf(got, kept, entry) {
+  const note = got.ok ? qaNoteOf(got.report, kept, entry) : null;
+  return note ? { note, steps: kept.kept.length, head: entry.head, moved: movedOf(entry) } : null;
+}
 
 // The listed pull request, or what its URL says when it left the list.
 export function itemOf(url, demo) {
@@ -50,6 +59,9 @@ export class Review {
     this.posting = false;
     this.files = {};
     this.since = null;
+    // The QA steps the person added, as the note that ends the body: `{ note, steps, head, moved }`, or null.
+    this.qa = null;
+    this.qaStamp = null;
     this.outlineScroll = ScrollHandle.new();
   }
 
@@ -62,6 +74,7 @@ export class Review {
       this.lines = linesOf(DEMO_PATCH);
       this.files = DEMO_FILES;
       this.mine = { run: this.entry.run, drafts: { f1: { state: "kept" }, f2: { state: "dropped" } }, aside: [], body: null, verdict: null, opened: 1, posted: null };
+      this.loadQa();
       return this.pick(this.host.wanted ?? this.opening());
     }
     this.reload(cx);
@@ -85,6 +98,7 @@ export class Review {
     if (!now) return;
     if (now.run === this.entry?.run && now.status === this.entry?.status) {
       if (now.status === "running") cx.notify();
+      if (this.review && stampOf(this.url) !== this.qaStamp) cx.spawn(async (cx) => { await this.loadQa(); cx.notify(); });
       return;
     }
     this.reload(cx);
@@ -126,6 +140,7 @@ export class Review {
     this.save();
     this.host.dock();
     await this.readFiles();
+    await this.loadQa();
     if (this.item.head && this.item.head !== entry.head) this.since = await commitsSince(this.item.repo, entry.head, this.item.head);
   }
 
@@ -136,6 +151,25 @@ export class Review {
       const text = await readTextFile(`${this.entry.worktree}/${path}`).catch(() => null);
       if (text !== null) this.files[path] = { from: 1, lines: text.split("\n") };
     }
+  }
+
+  // The note of the QA steps the person added in the QA dialog; read only, `prs.qa` and `prs.qaKept` are written there.
+  // A changed note disarms a pending post, so what is confirmed is what is posted.
+  async loadQa() {
+    if (this.demo) {
+      const e = DEMO_QA[this.url];
+      this.qa = e?.status === "ready" ? qaPartOf(qaResultOf({ code: "0", stdout: JSON.stringify(DEMO_QA_RUN), stderr: null, out: null, meta: null }), DEMO_QA_KEPT, e) : null;
+      return;
+    }
+    const stamp = stampOf(this.url);
+    if (stamp !== this.qaStamp) this.posting = false;
+    this.qaStamp = stamp;
+    const e = shared("prs.qa")?.[this.url];
+    if (e?.status !== "ready") {
+      this.qa = null;
+      return;
+    }
+    this.qa = qaPartOf(qaResultOf(await runFiles(e.dir)), keptFor(shared("prs.qaKept")?.[this.url] ?? null, e.run), e);
   }
 
   around(path, line) {
@@ -324,7 +358,7 @@ export class Review {
   }
 
   payloadArgs() {
-    return { review: this.review, entry: this.mine, lines: this.lines, commit: this.entry.head, mine: this.item.mine };
+    return { review: this.review, entry: this.mine, lines: this.lines, commit: this.entry.head, mine: this.item.mine, extra: this.qa?.note ?? "" };
   }
 
   post(cx) {
@@ -351,7 +385,8 @@ export class Review {
 
   confirmText() {
     const n = tally(this.review, this.mine, this.lines);
-    const what = [n.inline && plural(n.inline, "inline comment"), n.inBody && `${n.inBody} in the body`].filter(Boolean).join(" and ") || "the review body";
+    const what = [n.inline && plural(n.inline, "inline comment"), n.inBody && `${n.inBody} in the body`, this.qa && `${plural(this.qa.steps, "QA step")} in the body`]
+      .filter(Boolean).join(" and ") || "the review body";
     const left = n.undecided ? ` ${n.undecided} undecided ${n.undecided === 1 ? "is" : "are"} left out` : "";
     return confirmLine(`Post ${what} as ${labelOf(this.verdict())} on #${this.item.number}?${left}`, "⏎ confirm");
   }
@@ -616,6 +651,17 @@ export class Review {
         : div().px(12).py(10).child(state === "dropped" ? h.plain(`rv-dropped-${r.id}`, text, t.dim) : h.prose(`rv-draft-${r.id}`, text, t, langOf(at.path))));
   }
 
+  // The Submit pane's part of the body that comes from the QA dialog, with what may make it stale.
+  qaPart(t) {
+    const qa = this.qa;
+    const warn = (text) => div().text_size(11.5).text_color(t.ansi3).child(text);
+    return v_flex().gap(4).pt(8).border_t(1).border_color(t.border)
+      .child(div().text_size(11).text_color(t.dim).child(`Added from QA · ${plural(qa.steps, "step")}`))
+      .when(qa.head !== this.entry.head, (el) => el.child(warn(`QA ran ${qa.head.slice(0, 7)}, this review read ${this.entry.head.slice(0, 7)}`)))
+      .when(Boolean(qa.moved), (el) => el.child(warn(`The worktree moved to ${qa.moved?.to} during the QA run`)))
+      .child(this.host.prose("rv-body-qa", qa.note, t));
+  }
+
   submitPane(pane, t) {
     const h = this.host;
     const all = draftsOf(this.review, this.mine, this.lines);
@@ -668,7 +714,8 @@ export class Review {
             : this.body().trim() ? h.prose("rv-body", this.body(), t) : div().text_color(t.dim).child("No body"))
           .when(Boolean(added), (el) => el.child(v_flex().gap(4).pt(8).border_t(1).border_color(t.border)
             .child(div().text_size(11).text_color(t.dim).child("Added from kept drafts not in the diff"))
-            .child(h.prose("rv-body-added", added, t))))))
+            .child(h.prose("rv-body-added", added, t))))
+          .when(Boolean(this.qa), (el) => el.child(this.qaPart(t)))))
       .child(v_flex().flex_none().gap(6).text_size(12.5)
         .children(sent.map(([mark, color, text, list]) => line(mark, color, text, places(list))))
         .when(undecided.length > 0 && !posted, (el) => el.child(line("○", "ansi3", `${undecided.length} undecided, left out`, places(undecided), "rv-undecided")))

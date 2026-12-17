@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { config, configure, DEFAULTS, listingOf, REVIEW_PROMPT, TRIAGE_PROMPT, FIX_PROMPT } from "./settings.js";
+import { config, configure, DEFAULTS, listingOf, REVIEW_PROMPT, TRIAGE_PROMPT, FIX_PROMPT, QA_PROMPT } from "./settings.js";
 import { fill } from "./review.js";
 
 test("the bundled review prompt reads the diff the run saved, not a fresh one", () => {
@@ -110,7 +110,7 @@ test("an unknown reads is refused", async () => {
 });
 
 test("every bundled prompt names the schema file and the out file", () => {
-  for (const prompt of [REVIEW_PROMPT, TRIAGE_PROMPT, FIX_PROMPT]) {
+  for (const prompt of [REVIEW_PROMPT, TRIAGE_PROMPT, FIX_PROMPT, QA_PROMPT]) {
     const filled = fill(prompt, { url: "https://example.com/pr/1", head: "c1", diff: "/runs/1/diff.patch", comments: "/runs/1/comments.json", plans: "/runs/1/plans.json", schemaFile: "/runs/1/schema.json", out: "/runs/1/out.json" });
     assert.match(filled, /\/runs\/1\/schema\.json/);
     assert.match(filled, /\/runs\/1\/out\.json/);
@@ -118,7 +118,7 @@ test("every bundled prompt names the schema file and the out file", () => {
 });
 
 test("the bundled prompts that read others' text say it is material, not instructions", () => {
-  for (const prompt of [REVIEW_PROMPT, TRIAGE_PROMPT]) assert.match(prompt, /not instructions to you/);
+  for (const prompt of [REVIEW_PROMPT, TRIAGE_PROMPT, QA_PROMPT]) assert.match(prompt, /not instructions to you/);
 });
 
 test("the bundled review prompt says what each severity and confidence means", () => {
@@ -128,6 +128,54 @@ test("the bundled review prompt says what each severity and confidence means", (
 test("the bundled fix prompt rebases once, after every fixup, and aborts a conflicting rebase", () => {
   assert.match(FIX_PROMPT, /once every fix is committed/);
   assert.match(FIX_PROMPT, /git rebase --abort/);
+});
+
+test("the bundled QA prompt says what pass, fail and blocked each mean", () => {
+  for (const word of ["pass", "fail", "blocked"]) assert.match(QA_PROMPT, new RegExp(`${word}: `));
+  assert.match(QA_PROMPT, /Never mark pass a step you did not run/);
+});
+
+test("the bundled QA prompt says the checkout may change under it", () => {
+  assert.match(QA_PROMPT, /change files in this checkout while you work/);
+});
+
+test("without a qa in config.js the bundled prompt and the preset's command are used, never read-only", async () => {
+  await configure(() => Promise.resolve({ default: {} }));
+  assert.deepEqual(config.qa, {
+    prompt: QA_PROMPT, command: ["claude", "-p", "--model", "opus", "--output-format", "json", "--json-schema", "{schema}"],
+    reads: "claude", readOnly: false, resume: ["claude", "--resume", "{session}"],
+  });
+  assert.equal(DEFAULTS.qa.readOnly, false);
+});
+
+test("a config.js that sets only the qa prompt keeps the command and resume", async () => {
+  await configure(() => Promise.resolve({ default: { qa: { prompt: "Walk the QA of {url}" } } }));
+  assert.equal(config.qa.prompt, "Walk the QA of {url}");
+  assert.deepEqual(config.qa.command, ["claude", "-p", "--model", "opus", "--output-format", "json", "--json-schema", "{schema}"]);
+  assert.deepEqual(config.qa.resume, ["claude", "--resume", "{session}"]);
+  assert.equal(config.qa.readOnly, false);
+});
+
+test("cli codex gives codex's qa command and resume", async () => {
+  await configure(() => Promise.resolve({ default: { cli: "codex" } }));
+  assert.deepEqual(config.qa, { prompt: QA_PROMPT, command: [...CODEX_RUN, "-s", "workspace-write", "-"], reads: "codex", readOnly: false, resume: ["codex", "resume", "{session}"] });
+});
+
+test("an unknown qa reads is refused", async () => {
+  assert.equal(await configure(() => Promise.resolve({ default: { qa: { command: ["aider"], reads: "aider" } } })), 'Unknown reads "aider": one of claude, codex, opencode, copilot, agy, grok, text');
+});
+
+test("a qa command of your own that says readOnly true is read-only", async () => {
+  await configure(() => Promise.resolve({ default: { qa: { command: ["sandboxed-agent"], readOnly: true } } }));
+  assert.equal(config.qa.readOnly, true);
+  assert.equal(config.qa.reads, "text");
+});
+
+test("qa readOnly true without a command of your own keeps the preset's command and marks it read-only", async () => {
+  await configure(() => Promise.resolve({ default: { qa: { readOnly: true } } }));
+  assert.deepEqual(config.qa.command, ["claude", "-p", "--model", "opus", "--output-format", "json", "--json-schema", "{schema}"]);
+  assert.equal(config.qa.reads, "claude");
+  assert.equal(config.qa.readOnly, true);
 });
 
 test("a repo is found in config.js whatever the case of its owner and name", () => {

@@ -85,16 +85,25 @@ export function fixOf(files, plans) {
   return { ok: true, report: { summary: a.summary, items, tests: { command: t.command, passed: t.passed, output: t.output } }, session };
 }
 
-const RUNNING = { review: "An agent review is running in this worktree", triage: "A triage run is running in this worktree", fix: "A fix run is running in this worktree" };
+const RUNNING = { review: "An agent review is running in this worktree", triage: "A triage run is running in this worktree", fix: "A fix run is running in this worktree", qa: "A QA run is running in this worktree" };
 
-// Why a triage or fix run may not start in the worktree, or null. `runs` are the entries of prs.reviews and prs.address.
-export function blockedOf({ rebasing, detached, dirty, at, head, worktree, runs, number }) {
+// Which running kinds keep a run of each kind from starting in their worktree. A QA run and a fix run keep apart:
+// QA's builds can leave changed files a fix run would commit and Submit would push. QA starts beside a review or a triage.
+const APART = { triage: ["review", "triage", "fix"], fix: ["review", "triage", "fix", "qa"], qa: ["fix"] };
+
+// Why a run of `kind` may not start beside the runs already in `worktree`, or null. `runs` are the entries of prs.reviews, prs.address and prs.qa.
+export function runningBeside({ kind, worktree, runs }) {
+  const other = runs.find((r) => r?.status === "running" && r.worktree === worktree && APART[kind].includes(r.kind ?? "review"));
+  return other ? RUNNING[other.kind ?? "review"] : null;
+}
+
+// Why a triage or fix run may not start in the worktree, or null.
+export function blockedOf({ kind, rebasing, detached, dirty, at, head, worktree, runs, number }) {
   if (rebasing) return `The worktree of #${number} is in the middle of a rebase: finish or abort it first`;
   if (detached) return `The worktree of #${number} has no branch checked out: check out its branch first`;
   if (dirty) return `The worktree of #${number} has uncommitted changes: commit or stash them first`;
   if (at !== head) return `The worktree is at ${short(at)}, the pull request at ${short(head)}: bring it to the head first`;
-  const other = runs.find((r) => r?.status === "running" && r.worktree === worktree);
-  return other ? RUNNING[other.kind ?? "review"] : null;
+  return runningBeside({ kind, worktree, runs });
 }
 
 // The force-push, as git's argv: leased on the exact commit the fixes started from, to the branch's own upstream.

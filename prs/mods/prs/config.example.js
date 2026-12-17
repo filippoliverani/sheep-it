@@ -33,8 +33,8 @@ export default {
   // The prompt goes to the command on stdin; it also knows `{head}`, `{schemaFile}`, `{out}` and `{diff}`, the diff
   // saved at `{head}` when the run started (a fresh `gh pr diff` may be newer).
   // A command of your own overrides the preset for that run kind: `reads` names its output format (a preset's
-  // name, or "text" for any other CLI, which then answers through `{out}`), and `readOnly: true` says your
-  // command is read-only. `resume` (t in the review) opens the agent's session again; `{session}` is its id.
+  // name, or "text" for any other CLI, which then answers through `{out}`). `readOnly: true` says the command
+  // that runs, yours or the preset's, is read-only. `resume` (t in the review) opens the agent's session again; `{session}` is its id.
   review: {
     prompt: "Review {url} and answer in the schema you are given.",
     // command: ["my-agent", "--print"],
@@ -53,6 +53,24 @@ export default {
   address: {
     triage: { prompt: "Check each comment in {comments} against the code and answer in the schema you are given." },
     fix: { prompt: "Apply each plan in {plans} test-first, fold the fixes into their commits, never push, and answer in the schema you are given." },
+  },
+  // QA run (⇧Q): a headless agent walks the pull request's QA steps in its worktree and answers in qa.schema.json,
+  // one result per step: pass, fail or blocked, with evidence. It posts nothing; you add steps to the agent review's
+  // body from its dialog. Leave `qa` out to use the bundled prompt, which takes the steps from the pull request's
+  // description and its ticket, or writes them from the diff, and walks what it can in the worktree. Your own prompt
+  // may call a skill or slash command your CLI has. The prompt knows `{url} {head} {diff} {schemaFile} {out}`; the command
+  // knows the same placeholders as for `review`. A QA run executes the pull request's code and commands, so every
+  // start asks a second ⇧Q; `readOnly: true` says the command that runs, yours or the preset's, is sandboxed and skips it.
+  // A headless run is denied anything that would ask: the CLI must allow the shell and browser commands your steps
+  // need, or those steps come back blocked. A QA run starts beside a review or a triage, but
+  // never beside a fix run, whose commits could take in QA's build output; when the worktree's commit changed while
+  // it ran, its result says so. `resume` (t) opens the run's session.
+  qa: {
+    prompt: "Walk the QA steps of {url} in this checkout and answer in the schema you are given.",
+    // command: ["my-agent", "--print"],
+    // reads: "text",
+    // readOnly: false,
+    // resume: ["my-agent", "--resume", "{session}"],
   },
   // ⏎ on a finding opens its file in this editor, in the PR's worktree. `{path}` is absolute.
   // Leave it out (null) and ⏎ says how to set it.

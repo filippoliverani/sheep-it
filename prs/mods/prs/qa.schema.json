@@ -1,0 +1,23 @@
+{
+  "title": "QA run on a pull request",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["summary", "steps"],
+  "properties": {
+    "summary": { "type": "string", "description": "What was walked, where the steps came from (the pull request's description, its ticket, or the diff), and the outcome, in a short paragraph." },
+    "steps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["title", "expected", "status", "evidence"],
+        "properties": {
+          "title": { "type": "string", "description": "The step, in one line." },
+          "expected": { "type": "string", "description": "The result the step should show." },
+          "status": { "type": "string", "enum": ["pass", "fail", "blocked"] },
+          "evidence": { "type": "string", "description": "What was run or seen: the command and the lines of its output that matter, or what the page showed. For a blocked step, what it needs." }
+        }
+      }
+    }
+  }
+}
