@@ -1,4 +1,4 @@
-import { SOURCES, CLAUDE_WINDOWS } from "./sources.js";
+import { SOURCES, CLAUDE_WINDOWS, labelOf } from "./sources.js";
 
 const words = (text) => String(text).replaceAll("_", " ");
 
@@ -53,6 +53,7 @@ function rowOf(limit, index, now, at) {
     id: `l${index}`,
     name: limit.name,
     percent,
+    value,
     fill: Math.min(100, Math.max(0, value)),
     pace,
     level,
@@ -96,6 +97,34 @@ export function viewOf(data, now, problems = SOURCES.claude.problems) {
 }
 
 export const due = (data, now) => !data || now - data.at >= 10000;
+
+// Whether the status-row pill, which looks every `every` ms, should look now: on the third round after a rate limit,
+// whose stamp comes after the earlier agents' looks in its round.
+export const pollDue = (data, now, every) => (data?.error?.kind === "rate" ? now - data.at >= 2.5 * every : due(data, now));
+
+const RANK = { over: 2, near: 1, normal: 0 };
+const nearer = (a, b) => RANK[a.level] - RANK[b.level] || a.value - b.value;
+
+// The status-row pill: each listed agent that has a source, at the limit nearest its cap, and what the tooltip says.
+export function pillOf(agents, all, now) {
+  const parts = agents.filter((name) => SOURCES[name]).map((name) => {
+    const view = viewOf(all?.[name] ?? null, now, SOURCES[name].problems);
+    const top = view.rows.reduce((best, row) => (best && nearer(best, row) >= 0 ? best : row), null);
+    const label = labelOf(name);
+    const said = top ? [top.label, view.updated, view.problem?.text] : [view.problem?.text ?? (view.state === "loading" ? "loading" : "no plan limits")];
+    return {
+      name,
+      label,
+      state: view.state,
+      percent: top ? `${Math.floor(top.value)}%` : null,
+      fill: top?.fill ?? 0,
+      level: top?.level ?? "normal",
+      problem: view.problem ? (view.problem.quiet ? "quiet" : "loud") : null,
+      says: `${label}: ${said.filter(Boolean).join(", ")}`,
+    };
+  });
+  return { parts, says: [...parts.map((p) => p.says), "click to open"].join(" \u00b7 ") };
+}
 
 const MINUTE = 60000;
 const HOUR = 60 * MINUTE;

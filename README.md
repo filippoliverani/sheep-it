@@ -13,7 +13,7 @@ Four packages in Herdr's sharing format. Each has its mods under `mods/`, a `REC
 | [`work/`](work/RECIPE.md) | `work` | Tickets from your issue tracker, pull requests, worktrees and spaces in one list. Starts a ticket in a new worktree with an agent. |
 | [`prs/`](prs/RECIPE.md) | `prs` | Pull requests split into "Needs me" and "Waiting on others", with review threads, reply, resolve, approve, merge and archive, and a failed check's log on `f`. `⇧R` has an agent review a pull request in the background, and you pick which of its comments to post. `⇧F` on your own pull request has an agent check your reviewers' comments, and another fix the ones you pick before one Submit pushes and replies. `⇧Q` has an agent walk a pull request's QA steps in its worktree, and the steps you pick go into the review you post. A status-row copy keeps count and posts alerts. |
 | [`worktrees/`](worktrees/RECIPE.md) | `worktree-support`, `worktree-actions`, `worktree-new`, `worktree-tabs`, `worktree-new-menu`, `worktree-chrome` | Worktrees made by worktrunk as spaces: a sidebar that lists them under their repo, a menu, and a New worktree dialog. |
-| [`limits/`](limits/RECIPE.md) | `limits` | Plan limits of Claude Code, and of the other agents you list, on one key: each limit with a bar, its percentage, its reset time and where steady use would be by now, plus whether usage credits are on, one tab per agent. |
+| [`limits/`](limits/RECIPE.md) | `limits` | Plan limits of Claude Code, and of the other agents you list, on one key: each limit with a bar, its percentage, its reset time and where steady use would be by now, plus whether usage credits are on, one tab per agent. A status-row copy shows each agent's limit nearest its cap all the time. |
 
 | `work` | `prs` | `worktrees` | `limits` |
 |---|---|---|---|
@@ -86,7 +86,7 @@ The QA run (`⇧Q`) needs no settings either. Its bundled prompt takes the steps
 
 The `work` and `prs` plugins each read a `config.js` in their mod's format, from the plugin's config directory (`herdr plugin config-dir sheep-it.work` or `sheep-it.prs` prints it). Copy the plugin's `config.example.js` there, or link the mod's `config.js` there so the mod and the plugin read one file. Each plugin's README has the commands, its keys and its sidebar tokens.
 
-`limits` needs no `config.js`: without one it shows Claude alone. To show other agents, copy `limits/config.example.js` to `limits/config.js` and list them in `agents` (the names `cli` takes in `prs`, the first opens first). The `limits` plugin reads the same file from `herdr plugin config-dir sheep-it.limits`.
+`limits` needs no `config.js`: without one it shows Claude alone. To show other agents, copy `limits/config.example.js` to `limits/config.js` and list them in `agents` (the names `cli` takes in `prs`, the first opens first). A layout block with props `{ "pill": true }` puts each agent's tightest limit in the status row and looks every `refreshMs`, ten minutes unless `config.js` says otherwise, while the window is shown. The `limits` plugin reads the same file from `herdr plugin config-dir sheep-it.limits`.
 
 The mods only show up where a layout or a key puts them. Each `RECIPE.md` says which layout blocks its package expects.
 

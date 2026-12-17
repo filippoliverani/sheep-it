@@ -1,7 +1,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, Progress, ProgressTrack, ProgressIndicator } from "gpui-base";
-import { exec, props, shared, setShared, closeOverlay, theme, checking } from "herdr";
-import { viewOf, due, demo, demoAgents } from "./usage.js";
+import { exec, props, shared, setShared, closeOverlay, theme, checking, run, window } from "herdr";
+import { viewOf, due, demo, demoAgents, pillOf, pollDue } from "./usage.js";
 import { SOURCES, noneOf, labelOf } from "./sources.js";
 import { config, configure } from "./settings.js";
 
@@ -13,6 +13,8 @@ export default class Limits extends View {
     this.loading = false;
     this.broken = null;
     this.tab = this.agents()[0];
+    this.pill = Boolean(props()?.pill);
+    if (this.pill) return void this.poll(cx);
     this.handle = cx.focus_handle();
     this.handle.focus();
     cx.timer.after(600, () => this.handle.focus());
@@ -23,13 +25,32 @@ export default class Limits extends View {
     });
   }
 
+  // The status-row copy (props { pill: true }): looks at every listed agent now, then every `refreshMs` while the
+  // window is shown. It never takes the keyboard.
+  poll(cx) {
+    if (this.demo) return;
+    const round = (cx) => {
+      const now = Date.now();
+      this.look(cx, config.agents.filter((name) => pollDue(shared("limits.data")?.[name], now, config.refreshMs)));
+    };
+    cx.spawn(async (cx) => {
+      this.broken = await configure();
+      round(cx);
+      cx.timer.every(config.refreshMs, (cx) => { if (window()?.visible) round(cx); });
+    });
+  }
+
   agents() {
     return this.demo ? demoAgents(this.demo) : config.agents;
   }
 
+  // Every agent's entry: the demo's, or `limits.data`.
+  all() {
+    return this.demo ? demo(this.demo, Date.now()) : shared("limits.data");
+  }
+
   data() {
-    const all = this.demo ? demo(this.demo, Date.now()) : shared("limits.data");
-    return all?.[this.tab] ?? null;
+    return this.all()?.[this.tab] ?? null;
   }
 
   // Shows `name`'s tab, and looks when its data is older than ten seconds.
@@ -39,26 +60,29 @@ export default class Limits extends View {
     if (!this.demo && SOURCES[name] && due(shared("limits.data")?.[name], Date.now())) this.look(cx);
   }
 
-  // The only writer of `limits.data`: the open tab's entry, keeping the others, those of agents not listed now included.
-  look(cx) {
-    const name = this.tab;
-    const source = SOURCES[name];
-    if (this.loading || this.demo || !source) return;
+  // The only writer of `limits.data`: the entries of `names` (the open tab's, or those the pill asks for), one after
+  // the other, keeping the others, those of agents not listed now included.
+  look(cx, names = [this.tab]) {
+    const asked = names.filter((name) => SOURCES[name]);
+    if (this.loading || this.demo || !asked.length) return;
     this.loading = true;
     cx.notify();
     cx.spawn(async (cx) => {
+      const tools = {
+        run: exec,
+        get: (url, options) => fetch(url, options),
+        timeout: (ms) => new Promise((done) => cx.timer.after(ms, done)),
+      };
       try {
-        const next = await source.look(shared("limits.data")?.[name] ?? null, {
-          run: exec,
-          get: (url, options) => fetch(url, options),
-          timeout: (ms) => new Promise((done) => cx.timer.after(ms, done)),
-        });
-        setShared("limits.data", { ...shared("limits.data"), [name]: next });
+        for (const name of asked) {
+          const next = await SOURCES[name].look(shared("limits.data")?.[name] ?? null, tools);
+          setShared("limits.data", { ...shared("limits.data"), [name]: next });
+        }
       } finally {
         this.loading = false;
         cx.notify();
         // A tab opened while this look ran found it busy: look for it now.
-        if (this.tab !== name) this.open(this.tab, cx);
+        if (!this.pill && !asked.includes(this.tab)) this.open(this.tab, cx);
       }
     });
   }
@@ -142,8 +166,36 @@ export default class Limits extends View {
       .children(view.rows.map((row) => this.row(row, t).when(kept, (el) => el.opacity(0.6))));
   }
 
+  // The status-row copy: each agent's name, a small bar and the percentage of its limit nearest the cap.
+  strip(t) {
+    const pill = pillOf(this.agents(), this.all(), Date.now());
+    const says = this.broken ? `The limits config.js could not be read: ${this.broken}`
+      : pill.parts.length ? pill.says : "No listed agent publishes plan usage \u00b7 click to open";
+    const bang = (color) => div().flex_none().font_semibold().text_color(color).child("!");
+    const part = (p) => {
+      const color = p.level === "normal" ? t.muted : t[LEVELS[p.level]];
+      return h_flex().flex_none().gap(6).items_center()
+        .child(div().child(p.label))
+        .when(p.state === "loading", (el) => el.child(this.spinner(t)))
+        .when(p.state === "empty", (el) => el.child("\u2013"))
+        .when(Boolean(p.percent), (el) => el.child(h_flex().flex_none().gap(6).items_center().when(Boolean(p.problem), (el) => el.opacity(0.6))
+          .child(div().w(32).h(4).flex_none().rounded(2).bg(t.input).overflow_hidden().child(div().h_full().w(`${p.fill}%`).bg(color)))
+          .child(div().text_color(color).when(p.level !== "normal", (el) => el.font_semibold()).child(p.percent ?? ""))))
+        .when(Boolean(p.problem) && !(p.percent && p.problem === "quiet"), (el) => el.child(bang(p.problem === "quiet" ? t.ansi3 : t.ansi1)));
+    };
+    return h_flex().id("limits-pill").size_full().h(28).px(12).gap(12).items_center().justify_end().bg(t.chrome).border_t(1).border_color(t.border)
+      .text_size(11).text_color(t.dim).cursor_pointer().hover((s) => s.bg(t.hover))
+      .on_click(() => run("mod.open", { name: "limits" }))
+      .tooltip(says).accessibility_label(says)
+      .when(this.loading && pill.parts.every((p) => p.state !== "loading"), (el) => el.child(this.spinner(t)))
+      .when(Boolean(this.broken), (el) => el.child(bang(t.ansi1)))
+      .children(pill.parts.map(part))
+      .when(!pill.parts.length, (el) => el.child("Limits"));
+  }
+
   render() {
     const t = theme();
+    if (this.pill) return this.strip(t);
     const agents = this.agents();
     const source = SOURCES[this.tab];
     const view = viewOf(source ? this.data() : null, Date.now(), source?.problems);

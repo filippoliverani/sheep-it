@@ -1,7 +1,7 @@
 process.env.TZ = "UTC";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { viewOf, due, demo, demoAgents, paceOf } from "./usage.js";
+import { viewOf, due, demo, demoAgents, paceOf, pillOf, pollDue } from "./usage.js";
 
 const NOW = Date.parse("2026-12-04T14:56:00Z");
 
@@ -193,4 +193,73 @@ test("the tabs demo lists Claude and Codex, each with its rows", () => {
 test("the none demo opens on an agent with no source", () => {
   assert.deepEqual(demoAgents("none"), ["opencode", "claude"]);
   assert.deepEqual(Object.keys(demo("none", NOW)), ["claude"]);
+});
+
+test("the pill shows each agent at the limit nearest its cap", () => {
+  const pill = pillOf(["claude", "codex"], demo("tabs", NOW), NOW);
+  assert.deepEqual(pill.parts.map((p) => [p.label, p.state, p.percent, p.fill, p.level]), [
+    ["Claude", "ready", "57%", 57.8, "normal"],
+    ["Codex", "ready", "86%", 86, "near"],
+  ]);
+  assert.equal(pill.says, "Claude: Session (5h): 57.8%, even pace 55%, Updated just now · Codex: 5 hours: 86%, near limit, even pace 60%, Updated just now · click to open");
+});
+
+test("the pill ranks a limit the endpoint calls near above a higher calm one", () => {
+  const all = { claude: data({ limits: [limit({ percent: 70 }), limit({ name: "Weekly (all models)", percent: 20, severity: "warning" })] }) };
+  assert.equal(pillOf(["claude"], all, NOW).parts[0].percent, "20%");
+});
+
+test("the pill shows the highest of two reached limits", () => {
+  assert.deepEqual(pillOf(["claude"], demo("near", NOW), NOW).parts.map((p) => [p.percent, p.level]), [["112%", "over"]]);
+});
+
+test("the pill's whole number never reaches a level its limit has not", () => {
+  const at = (percent) => pillOf(["claude"], { claude: data({ limits: [limit({ percent })] }) }, NOW).parts[0];
+  assert.deepEqual([at(99.5), at(79.6)].map((p) => [p.percent, p.level]), [["99%", "near"], ["79%", "normal"]]);
+});
+
+test("the pill leaves out an agent with no usage source", () => {
+  const pill = pillOf(["opencode", "claude"], demo("none", NOW), NOW);
+  assert.deepEqual(pill.parts.map((p) => p.label), ["Claude"]);
+});
+
+test("the pill of an agent never looked at is loading", () => {
+  const pill = pillOf(["claude"], null, NOW);
+  assert.deepEqual(pill.parts.map((p) => [p.state, p.percent]), [["loading", null]]);
+  assert.equal(pill.says, "Claude: loading · click to open");
+});
+
+test("the pill of a failed look with nothing kept says the problem, loud when it needs the person", () => {
+  const part = pillOf(["claude"], demo("failed", NOW), NOW).parts[0];
+  assert.deepEqual([part.state, part.percent, part.problem], ["failed", null, "loud"]);
+  assert.equal(part.says, "Claude: Claude Code's sign-in has expired.");
+});
+
+test("the pill of a stale reading keeps its number, says how old it is and why", () => {
+  const part = pillOf(["claude"], demo("stale", NOW), NOW).parts[0];
+  assert.deepEqual([part.state, part.percent, part.problem], ["ready", "57%", "quiet"]);
+  assert.equal(part.says, "Claude: Session (5h): 57.8%, even pace 51%, Updated 12 min ago, No connection to api.anthropic.com.");
+});
+
+test("the pill of an account with no limits says so", () => {
+  const part = pillOf(["claude"], demo("empty", NOW), NOW).parts[0];
+  assert.deepEqual([part.state, part.percent], ["empty", null]);
+  assert.equal(part.says, "Claude: no plan limits");
+});
+
+test("a poll looks when there is no reading or the last is older than ten seconds", () => {
+  assert.equal(pollDue(null, NOW, 300000), true);
+  assert.equal(pollDue(data({ at: NOW - 9000 }), NOW, 300000), false);
+  assert.equal(pollDue(data({ at: NOW - 10000 }), NOW, 300000), true);
+});
+
+test("a poll waits three rounds after a rate limit", () => {
+  const limited = (ago) => data({ at: NOW - ago, error: { kind: "rate", detail: "HTTP 429" } });
+  assert.equal(pollDue(limited(600000), NOW, 300000), false);
+  assert.equal(pollDue(limited(900000), NOW, 300000), true);
+});
+
+test("a poll looks on the third round after a rate limit stamped after earlier agents' looks", () => {
+  const limited = (ago) => data({ at: NOW - ago, error: { kind: "rate", detail: "HTTP 429" } });
+  assert.equal(pollDue(limited(900000 - 5000), NOW, 300000), true);
 });
