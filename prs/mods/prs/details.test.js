@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { afterRefresh, checksShown, stampOf, carried, due, newestFirst, commentsHeading, commentIds } from "./details.js";
+import { afterRefresh, checksShown, stampOf, carried, due, newestFirst, commentsHeading, commentIds, deploymentOf, web } from "./details.js";
 
 test("a forced refresh drops a failed and a fetched detail, and keeps one still loading", () => {
   const details = {
@@ -30,6 +30,33 @@ test("all green is one entry, and no checks is none", () => {
 test("past six failed checks the rest are counted", () => {
   const shown = checksShown(Array.from({ length: 8 }, (_, n) => check(`job-${n}`, "FAILURE")));
   assert.deepEqual(shown.map((c) => c.label), ["job-0", "job-1", "job-2", "job-3", "job-4", "job-5", "2 more failed"]);
+});
+
+const deployed = (environment, state, createdAt, status, environmentUrl) => ({ environment, state, createdAt, latestStatus: { state: status, environmentUrl } });
+
+test("the newest active or successful deployment with a web address is the one linked", () => {
+  const nodes = [
+    deployed("staging", "INACTIVE", "2026-12-01T09:00:00Z", "INACTIVE", "https://old.example.com"),
+    deployed("review-app", "ACTIVE", "2026-12-01T10:00:00Z", "SUCCESS", "https://pr-5.example.com"),
+    deployed("review-app", "ACTIVE", "2026-12-01T08:00:00Z", "SUCCESS", "https://older.example.com"),
+  ];
+  assert.deepEqual(deploymentOf(nodes), { environment: "review-app", url: "https://pr-5.example.com" });
+});
+
+test("no deployment, none live, or one with no address gives nothing", () => {
+  assert.equal(deploymentOf([]), null);
+  assert.equal(deploymentOf(undefined), null);
+  assert.equal(deploymentOf([deployed("staging", "INACTIVE", "2026-12-01T09:00:00Z", "INACTIVE", "https://a.example.com"), deployed("staging", "FAILURE", "2026-12-01T10:00:00Z", "FAILURE", "https://b.example.com")]), null);
+  assert.equal(deploymentOf([deployed("review", "ACTIVE", "2026-12-01T10:00:00Z", "SUCCESS", null)]), null);
+});
+
+test("an address that is not http or https is not linked", () => {
+  assert.equal(web("javascript:alert(1)"), null);
+  assert.equal(web("file:///etc/passwd"), null);
+  assert.equal(web("not a url"), null);
+  assert.equal(web(null), null);
+  assert.equal(web("https://example.com/x"), "https://example.com/x");
+  assert.equal(deploymentOf([deployed("review", "ACTIVE", "2026-12-01T10:00:00Z", "SUCCESS", "ftp://example.com")]), null);
 });
 
 const URL1 = "https://github.com/o/r/pull/1";

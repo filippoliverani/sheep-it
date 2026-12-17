@@ -842,6 +842,7 @@ export default class Prs extends View {
     else if (this.zone === "threads" && k === "x") { if (thread?.canResolve && !thread.resolved && !this.busy) this.confirm = { kind: "resolve", url: item.url, thread: thread.id }; }
     else if (k === "x") this.archive(item);
     else if (k === "o") { if (item) cx.open_url(item.url); }
+    else if (shifted(e, "o")) { const dep = item && this.detailOf(item.url)?.deployment; if (dep) cx.open_url(dep.url); }
     else if (k === "u") { if (!item) return; cx.write_to_clipboard(item.url); this.note = `Copied ${item.url}`; }
     else if (k === "enter") this.go(item, cx);
     else if (k === "a") this.handoff(item, cx);
@@ -1158,7 +1159,12 @@ export default class Prs extends View {
         .when((d.reviews ?? []).length > 0, (el) => el.child(div().text_color(t.dim).child("Reviews")))
         .children((d.reviews ?? []).map((r) => h_flex().gap(4).child(div().text_color(t[REVIEW[r.state]?.[1] ?? "dim"]).child(REVIEW[r.state]?.[0] ?? "·")).child(r.who)))
         .when(checksShown(d.checks).length > 0, (el) => el.child(div().text_color(t.dim).child("Checks")))
-        .children(checksShown(d.checks).map((c) => h_flex().gap(4).child(div().text_color(t[CI[c.state][1]]).child(CI[c.state][0])).child(c.label))))
+        .children(checksShown(d.checks).map((c) => h_flex().gap(4).child(div().text_color(t[CI[c.state][1]]).child(CI[c.state][0])).child(c.label)))
+        .when(Boolean(d.deployment), (el) => el.child(div().text_color(t.dim).child("Deployment"))
+          .child(this.quiet(div().id(`deploy-${d.deployment.url}`).flex_none().px(4).mx(-4).rounded(5).hover((s) => s.bg(t.hover)), t)
+            .tooltip(`Open ${d.deployment.url}`).accessibility_label(`Open ${d.deployment.url}`)
+            .on_click((_e, cx) => cx.open_url(d.deployment.url))
+            .child(`${d.deployment.environment.length > 24 ? `${d.deployment.environment.slice(0, 23)}…` : d.deployment.environment} ↗`))))
       .when(Boolean(agent), (el) => el.child(this.agentLine(i, agent, t)))
       .when(Boolean(addressed), (el) => el.child(this.agentLine(i, addressed, t, "address", !agent?.action)))
       .when(Boolean(row.archived), (el) => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child("Archived: hidden until something changes · x lists it again")))
@@ -1237,7 +1243,7 @@ export default class Prs extends View {
       this.threadsOf(item?.url).length && ["l", "threads"], handoff && ["a", `${handoff[1]} with ${config.agent[0]}`],
       listed && item && (archivedNow(item, this.marks()) ? ["x", "list again"] : ["x", "archive"]),
       listed && apart(this.data()?.items ?? [], this.marks()).open.some((i) => changedSince(i, this.since)) && ["n", "next changed"],
-      item && diffOf(item).since ? ["d", "diff since my review"] : ["d", "diff"], !(item && !checkoutOf(item)) && ["o", "browser"], item && ["u", "copy link"], listed && ["/", "filter"],
+      item && diffOf(item).since ? ["d", "diff since my review"] : ["d", "diff"], !(item && !checkoutOf(item)) && ["o", "browser"], item && this.detailOf(item.url)?.deployment && [`${shift()}O`, "open deployment"], item && ["u", "copy link"], listed && ["/", "filter"],
       listed && apart(this.data()?.items ?? [], this.marks()).archived.length > 0 && [`${shift()}X`, `${this.showArchived ? "hide" : "show"} archived`],
       problemsOf(this.data()?.errors ?? [], "r", SOURCES).some((p) => p.command) && ["y", "copy command"], ["r", "refresh"], listed && ["j k", "move"]];
     return keys.filter(Boolean);

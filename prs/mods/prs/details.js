@@ -12,6 +12,23 @@ export function checksShown(checks, most = 6) {
   return out;
 }
 
+// The address when it is a web page (http or https), else null: a deployment's address is written by whoever may deploy.
+export function web(url) {
+  try {
+    const { protocol } = new URL(url);
+    return protocol === "http:" || protocol === "https:" ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+// The head commit's newest deployment that is active or succeeded and has a web address.
+export function deploymentOf(nodes) {
+  const live = (nodes ?? []).filter((d) => (d?.state === "ACTIVE" || d?.latestStatus?.state === "SUCCESS") && web(d.latestStatus?.environmentUrl));
+  const newest = live.reduce((a, d) => (!a || d.createdAt > a.createdAt ? d : a), null);
+  return newest ? { environment: newest.environment, url: newest.latestStatus.environmentUrl } : null;
+}
+
 export const stampOf = (item) => [item.updatedAt, item.head, item.ci, item.review].join("|");
 
 const filled = (entry) => Object.keys(entry).some((k) => !["loading", "error", "stamp"].includes(k));

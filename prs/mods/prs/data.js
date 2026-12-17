@@ -2,7 +2,7 @@ import { exec } from "herdr";
 import { config, listingOf } from "./settings.js";
 import { classify, heardOf } from "./needs.js";
 import { treeIn } from "./trees.js";
-import { newestFirst } from "./details.js";
+import { newestFirst, deploymentOf } from "./details.js";
 
 export const SOURCES = { gh: { who: "GitHub", command: "gh auth login" } };
 
@@ -92,7 +92,7 @@ const DETAIL = `query($url:URI!){resource(url:$url){...on PullRequest{
   id body additions deletions changedFiles baseRefName
   comments(last:30){totalCount nodes{author{login} createdAt body}}
   latestReviews(first:20){nodes{author{login} state}}
-  commits(last:1){nodes{commit{statusCheckRollup{contexts(first:50){nodes{__typename ...on CheckRun{name status conclusion} ...on StatusContext{context state}}}}}}}
+  commits(last:1){nodes{commit{statusCheckRollup{contexts(first:50){nodes{__typename ...on CheckRun{name status conclusion} ...on StatusContext{context state}}}} deployments(last:10){nodes{environment state createdAt latestStatus{state environmentUrl}}}}}}
   reviewThreads(first:100){nodes{id isResolved isOutdated path line viewerCanReply viewerCanResolve opening:comments(first:1){nodes{diffHunk}} comments(first:50){nodes{author{login} createdAt body}}}}
 }}}`;
 
@@ -100,6 +100,7 @@ export async function detail(url) {
   const p = JSON.parse(await out("gh", ["api", "graphql", "-f", `query=${DETAIL}`, "-f", `url=${url}`])).data?.resource;
   if (!p) throw new Error("gh: pull request not found");
   const rank = { FAILURE: 0, PENDING: 1, SUCCESS: 2 };
+  const head = p.commits?.nodes?.[0]?.commit;
   const threads = (p.reviewThreads?.nodes ?? []).map((t) => ({
     id: t.id, resolved: t.isResolved, outdated: t.isOutdated, path: t.path, line: t.line, hunk: t.opening?.nodes?.[0]?.diffHunk ?? null,
     canReply: t.viewerCanReply, canResolve: t.viewerCanResolve, comments: (t.comments?.nodes ?? []).map(comment),
@@ -109,8 +110,9 @@ export async function detail(url) {
     body: p.body ?? "",
     base: p.baseRefName,
     facts: `+${p.additions} −${p.deletions} · ${p.changedFiles} files`,
-    checks: (p.commits?.nodes?.[0]?.commit?.statusCheckRollup?.contexts?.nodes ?? [])
+    checks: (head?.statusCheckRollup?.contexts?.nodes ?? [])
       .map((c) => ({ name: c.name ?? c.context ?? "check", state: checkState(c) })).sort((a, b) => rank[a.state] - rank[b.state]),
+    deployment: deploymentOf(head?.deployments?.nodes),
     reviews: (p.latestReviews?.nodes ?? []).map((r) => ({ who: r.author?.login ?? "?", state: r.state })),
     comments: newestFirst((p.comments?.nodes ?? []).map(comment)),
     commentsTotal: p.comments?.totalCount,
@@ -212,6 +214,7 @@ export const DEMO_DETAIL = {
   base: "main",
   facts: "+120 −40 · 6 files",
   checks: [{ name: "rspec", state: "FAILURE" }, { name: "lint", state: "SUCCESS" }],
+  deployment: { environment: "review-app", url: "https://example.com/preview" },
   reviews: [{ who: "alice", state: "CHANGES_REQUESTED" }],
   comments: [{ author: "bob", at: "2026-12-01T11:00:00Z", body: "Green on my side." }, { author: "alice", at: "2026-12-01T09:00:00Z", body: "Looks close." }],
   commentsTotal: 2,
