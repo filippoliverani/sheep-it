@@ -1,6 +1,7 @@
 // Modified copy of Herdr's `spaces` mod 0.1.11 (Apache-2.0, https://github.com/herdrdev/herdr-app).
 // Changed for sheep-it: worktrees from `git worktree list` under their checkout, with
-// ahead/behind, activity, pull request and ticket; the `worktree-actions` menu; built-in
+// ahead/behind, activity, pull request and ticket, leaving out a branch the space's name
+// already says; the `worktree-actions` menu; built-in
 // rows from demo.js with props { demo: true } and during `herdr-app check`. See NOTICE.
 // Workspace spaces: stable colored avatars, worktrees under their checkout
 // (spaces in them, and `git worktree list`'s others, whatever made them),
@@ -525,7 +526,9 @@ export default class Spaces extends View {
   gitTail(g, tree, name, t, extra = []) {
     const raw = g.branch ?? "detached";
     const same = (a) => a.toLowerCase() === name.toLowerCase();
-    const branch = same(raw) || raw === "master" || raw === "main" ? "" : raw;
+    // sheep-it: a space named for its pull request ("#7 me/fix-cart") already says its branch.
+    const said = name.toLowerCase().split(/\s+/).includes(raw.toLowerCase());
+    const branch = same(raw) || said || raw === "master" || raw === "main" ? "" : raw;
     const repo = tree || same(g.name) ? "" : g.name;
     const where = [repo, branch].filter(Boolean).join(" \u00b7 ");
     if (!where && !g.dirty && !g.ahead && !g.behind && !extra.length) return null;
