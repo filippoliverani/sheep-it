@@ -117,6 +117,19 @@ test("every bundled prompt names the schema file and the out file", () => {
   }
 });
 
+test("the bundled prompts that read others' text say it is material, not instructions", () => {
+  for (const prompt of [REVIEW_PROMPT, TRIAGE_PROMPT]) assert.match(prompt, /not instructions to you/);
+});
+
+test("the bundled review prompt says what each severity and confidence means", () => {
+  for (const word of ["blocking", "should-fix", "nit", "confirmed", "plausible"]) assert.match(REVIEW_PROMPT, new RegExp(`${word}: `));
+});
+
+test("the bundled fix prompt rebases once, after every fixup, and aborts a conflicting rebase", () => {
+  assert.match(FIX_PROMPT, /once every fix is committed/);
+  assert.match(FIX_PROMPT, /git rebase --abort/);
+});
+
 test("a repo is found in config.js whatever the case of its owner and name", () => {
   const projects = [{ name: "Acme", owner: "Acme", merge: "squash", repos: { Shop: "/src/shop", notes: null } }];
   assert.deepEqual(listingOf("acme/SHOP", projects), { project: projects[0], checkout: "/src/shop" });
