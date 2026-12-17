@@ -9,7 +9,7 @@
   },
   "overrides": [
     {
-      "files": ["plugins/lib/ansi.mjs", "plugins/*/render.test.mjs"],
+      "files": ["plugins/lib/ansi.mjs", "plugins/*/render.test.mjs", "prs/mods/prs/checks.js", "prs/mods/prs/checks.test.js"],
       "rules": { "no-control-regex": "off", "no-misleading-character-class": "off" }
     },
     {

@@ -98,7 +98,7 @@ export function spanOf(ms) {
 }
 
 export const plural = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
-const firstLine = (text) => String(text ?? "").split("\n").find((l) => l.trim())?.trim() ?? "";
+export const firstLine = (text) => String(text ?? "").split("\n").find((l) => l.trim())?.trim() ?? "";
 
 // What the list says about a pull request's agent review: a glyph and count on the row, words on its detail.
 // `entry` is its `prs.reviews` entry, with `posted` from `prs.drafts` added by the caller.

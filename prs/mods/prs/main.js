@@ -9,6 +9,8 @@ import { prefillOf } from "./answers.js";
 import { cliOf } from "./agents.js";
 import { Review } from "./review-view.js";
 import { Address } from "./address-view.js";
+import { Checks } from "./checks-view.js";
+import { failedOf, MARKS } from "./checks.js";
 import { load, detail, reply, resolve, approve, merge, worktreeFor, spaceAt, treesOf, SOURCES, DEMO, DEMO_DETAIL, DEMO_ARCHIVED } from "./data.js";
 import { ageOf, alertsOf, unreadOf, matching, tokenOf, urlFor, stamped, changedSince, whatChanged, nextChanged, pillSays, archivedNow, apart, toggled, diffOf, itemAt } from "./needs.js";
 import { afterRefresh, checksShown, carried, due, stampOf, commentsHeading, commentIds } from "./details.js";
@@ -32,7 +34,6 @@ const REASONS = {
 };
 const ORDER = Object.keys(REASONS);
 const GROUPS = [["needs", "Needs me"], ["waiting", "Waiting on others"]];
-const CI = { SUCCESS: ["✓", "ansi2"], FAILURE: ["✗", "ansi1"], PENDING: ["◌", "ansi3"] };
 const REVIEW = { APPROVED: ["✓", "ansi2"], CHANGES_REQUESTED: ["✗", "ansi1"] };
 // Herdr's dialog title size: the header and the detail title share it, as in work.
 const TITLE = 15;
@@ -208,6 +209,12 @@ export default class Prs extends View {
     if (!this.demo) this.details = carried(this.details, shared("prs.data")?.items ?? []);
     this.asked = null;
     this.zone = "list";
+    this.checks = new Checks(this);
+    // Props `{ demo: "log" }` open the demo row "CI is red" on its check log: no agent can press `f`.
+    if (p.demo === "log") {
+      this.sel = DEMO.items[4].url;
+      this.checks.open(DEMO.items[4]);
+    }
     this.thread = 0;
     this.replying = null;
     this.discarding = false;
@@ -821,6 +828,7 @@ export default class Prs extends View {
         return cx.notify();
       }
     }
+    if (this.checks.key(e, cx, item)) return;
     if (k === "escape") {
       if (!this.filter) return this.done();
       this.clear();
@@ -829,7 +837,7 @@ export default class Prs extends View {
     }
     if (this.toggleKeys(e, cx)) return;
     if (this.alone && ((this.zone !== "threads" && k === "x") || shifted(e, "x") || k === "n" || k === "/")) return;
-    if (k === "l" || k === "right") { if (this.threadsOf(item?.url).length) { this.zone = "threads"; this.threadScroll.scroll_to_item(this.thread + 1); } }
+    if (k === "l" || k === "right") { this.checks.close(); if (this.threadsOf(item?.url).length) { this.zone = "threads"; this.threadScroll.scroll_to_item(this.thread + 1); } }
     else if (k === "h" || k === "left") this.zone = "list";
     else if (this.zone === "threads" && (k === "down" || k === "j" || k === "up" || k === "k")) {
       const n = this.threadsOf(item?.url).length;
@@ -852,6 +860,7 @@ export default class Prs extends View {
     else if (k === "r") this.again(cx);
     else if (shifted(e, "a")) { if (this.canApprove(item) && !this.busy) this.confirm = { kind: "approve", url: item.url }; }
     else if (shifted(e, "m")) { if (this.canMerge(item) && !this.busy) this.confirm = { kind: "merge", url: item.url }; }
+    else if (k === "f") this.checks.open(item);
     else if (k === "n") {
       const items = this.rows().filter((r) => r.kind === "item" && !r.archived).map((r) => r.item);
       const url = nextChanged(items, item?.url ?? null, this.since);
@@ -869,6 +878,7 @@ export default class Prs extends View {
 
   select(url) {
     this.sel = url;
+    this.checks.close();
     this.zone = "list";
     this.thread = 0;
     this.confirm = null;
@@ -1133,6 +1143,7 @@ export default class Prs extends View {
     if (!row) return pane.child(div().text_color(t.dim).child(this.data() ? "Nothing needs you, nothing is waiting." : "Loading…"));
     const i = row.item;
     const d = this.detailOf(i.url) ?? {};
+    if (this.checks.shown(i)) return pane.child(this.checks.render(i, t));
     const name = (id, text) => this.copyable(this.mono(div().flex_none().px(6).rounded(5).bg(t.raised).text_size(11).text_color(t.accent)).hover((s) => s.text_color(t.foreground)).child(text), id, text);
     const ids = commentIds(d.comments);
     const agent = statusOf(this.entryOf(i.url), Date.now());
@@ -1159,7 +1170,11 @@ export default class Prs extends View {
         .when((d.reviews ?? []).length > 0, (el) => el.child(div().text_color(t.dim).child("Reviews")))
         .children((d.reviews ?? []).map((r) => h_flex().gap(4).child(div().text_color(t[REVIEW[r.state]?.[1] ?? "dim"]).child(REVIEW[r.state]?.[0] ?? "·")).child(r.who)))
         .when(checksShown(d.checks).length > 0, (el) => el.child(div().text_color(t.dim).child("Checks")))
-        .children(checksShown(d.checks).map((c) => h_flex().gap(4).child(div().text_color(t[CI[c.state][1]]).child(CI[c.state][0])).child(c.label)))
+        .children(checksShown(d.checks).map((c) => h_flex().gap(4)
+          .when(c.key != null, (el) => el.id(`check-${i.url}-${c.key}`).cursor_pointer().px(4).mx(-4).rounded(5).hover((s) => s.bg(t.hover))
+            .tooltip(`Show the check log of ${c.label}`).accessibility_label(`Show the check log of ${c.label}`)
+            .on_click((_e, cx) => { this.checks.open(i, c.key); cx.notify(); }))
+          .child(div().text_color(t[MARKS[c.state][1]]).child(MARKS[c.state][0])).child(c.label)))
         .when(Boolean(d.deployment), (el) => el.child(div().text_color(t.dim).child("Deployment"))
           .child(this.quiet(div().id(`deploy-${d.deployment.url}`).flex_none().px(4).mx(-4).rounded(5).hover((s) => s.bg(t.hover)), t)
             .tooltip(`Open ${d.deployment.url}`).accessibility_label(`Open ${d.deployment.url}`)
@@ -1228,6 +1243,7 @@ export default class Prs extends View {
     if (this.filtering) return "type to filter  ·  ↑↓ move  ·  ⏎ keep  ·  esc clear";
     const thread = item && this.threadsOf(item.url)[this.thread];
     if (this.zone === "threads") return [thread?.canReply && ["c", "reply"], thread?.canResolve && !thread.resolved && ["x", "resolve"], ["h", this.alone ? "back" : "list"], ["j k", "thread"]].filter(Boolean);
+    if (this.checks.shown(item)) return this.checks.hints(item);
     const handoff = item && checkoutOf(item) && handoffOf(item);
     const listed = !this.alone;
     const agent = item && this.entryOf(item.url);
@@ -1239,6 +1255,7 @@ export default class Prs extends View {
     // Most needed first: the footer drops hints from the end when they do not fit.
     const keys = [item && (checkoutOf(item) ? ["⏎", "open worktree"] : ["⏎", "open in browser"]),
       this.canApprove(item) && [`${shift()}A`, "approve"], this.canMerge(item) && [`${shift()}M`, "merge"],
+      item && failedOf(this.detailOf(item.url)?.checks).length > 0 && ["f", "check log"],
       item && review && [`${shift()}R`, review], address && [`${shift()}F`, address],
       this.threadsOf(item?.url).length && ["l", "threads"], handoff && ["a", `${handoff[1]} with ${config.agent[0]}`],
       listed && item && (archivedNow(item, this.marks()) ? ["x", "list again"] : ["x", "archive"]),
@@ -1288,6 +1305,7 @@ export default class Prs extends View {
       this.scroll.scroll_to_item(rows.indexOf(sel));
     }
     this.want(sel, cx);
+    this.checks.want(sel?.item, cx);
     const said = this.hints(sel?.item);
     const move = (by) => {
       if (this.alone || !pick.length) return;
@@ -1311,6 +1329,6 @@ export default class Prs extends View {
             .when(!rows.length && Boolean(this.filter.trim()), (el) => el.child(div().p(14).text_color(t.dim).child(`Nothing matches “${this.filter.trim()}”.`)))
             .children(rows.map((r) => this.row(r, t, r === sel))))))
         .child(this.detail(sel, t)))
-      .child(this.keyFooter(t, typeof said === "string" ? { text: said, warn: this.discarding } : null, typeof said === "string" ? [] : said, "close"));
+      .child(this.keyFooter(t, typeof said === "string" ? { text: said, warn: this.discarding } : null, typeof said === "string" ? [] : said, this.checks.shown(sel?.item) ? "back" : "close"));
   }
 }

@@ -3,6 +3,7 @@ import { config, listingOf } from "./settings.js";
 import { classify, heardOf } from "./needs.js";
 import { treeIn } from "./trees.js";
 import { newestFirst, deploymentOf } from "./details.js";
+import { checkOf, jobOf, logOf } from "./checks.js";
 
 export const SOURCES = { gh: { who: "GitHub", command: "gh auth login" } };
 
@@ -81,18 +82,11 @@ export async function load(prev) {
   }
 }
 
-function checkState(c) {
-  const result = (c.conclusion || c.state || "").toUpperCase();
-  if (["FAILURE", "ERROR", "CANCELLED", "TIMED_OUT", "ACTION_REQUIRED", "STARTUP_FAILURE"].includes(result)) return "FAILURE";
-  if (c.__typename === "CheckRun" ? (c.status ?? "").toUpperCase() !== "COMPLETED" : ["PENDING", "EXPECTED"].includes(result)) return "PENDING";
-  return "SUCCESS";
-}
-
 const DETAIL = `query($url:URI!){resource(url:$url){...on PullRequest{
   id body additions deletions changedFiles baseRefName
   comments(last:30){totalCount nodes{author{login} createdAt body}}
   latestReviews(first:20){nodes{author{login} state}}
-  commits(last:1){nodes{commit{statusCheckRollup{contexts(first:50){nodes{__typename ...on CheckRun{name status conclusion} ...on StatusContext{context state}}}} deployments(last:10){nodes{environment state createdAt latestStatus{state environmentUrl}}}}}}
+  commits(last:1){nodes{commit{statusCheckRollup{contexts(first:50){nodes{__typename ...on CheckRun{name status conclusion databaseId detailsUrl checkSuite{app{slug}}} ...on StatusContext{context state targetUrl}}}} deployments(last:10){nodes{environment state createdAt latestStatus{state environmentUrl}}}}}}
   reviewThreads(first:100){nodes{id isResolved isOutdated path line viewerCanReply viewerCanResolve opening:comments(first:1){nodes{diffHunk}} comments(first:50){nodes{author{login} createdAt body}}}}
 }}}`;
 
@@ -110,14 +104,21 @@ export async function detail(url) {
     body: p.body ?? "",
     base: p.baseRefName,
     facts: `+${p.additions} −${p.deletions} · ${p.changedFiles} files`,
-    checks: (head?.statusCheckRollup?.contexts?.nodes ?? [])
-      .map((c) => ({ name: c.name ?? c.context ?? "check", state: checkState(c) })).sort((a, b) => rank[a.state] - rank[b.state]),
+    checks: (head?.statusCheckRollup?.contexts?.nodes ?? []).map(checkOf).sort((a, b) => rank[a.state] - rank[b.state]),
     deployment: deploymentOf(head?.deployments?.nodes),
     reviews: (p.latestReviews?.nodes ?? []).map((r) => ({ who: r.author?.login ?? "?", state: r.state })),
     comments: newestFirst((p.comments?.nodes ?? []).map(comment)),
     commentsTotal: p.comments?.totalCount,
     threads: [...threads.filter((t) => !t.resolved && !t.outdated), ...threads.filter((t) => t.resolved || t.outdated)],
   };
+}
+
+// A failed Actions job: its steps from the jobs endpoint and the end of its log. A log gh refuses (a run still going,
+// a log GitHub dropped) comes back as `problem`, with the steps still there. Read-only.
+export async function checkLog(repo, job) {
+  const meta = jobOf(JSON.parse(await out("gh", ["api", `repos/${repo}/actions/jobs/${job}`])));
+  const log = await out("gh", ["run", "view", "--repo", repo, "--job", String(job), "--log-failed"], { timeout: 120000 }).then(logOf, (e) => ({ ...logOf(""), problem: String(e?.message ?? e) }));
+  return { problem: null, ...meta, ...log };
 }
 
 const REPLY = "mutation($id:ID!,$body:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$id,body:$body}){comment{id}}}";
@@ -213,7 +214,10 @@ export const DEMO_DETAIL = {
   body: "What this pull request changes, in **Markdown**.\n\n```ruby\nOrder.paid.find_each(&:settle!)\n```",
   base: "main",
   facts: "+120 −40 · 6 files",
-  checks: [{ name: "rspec", state: "FAILURE" }, { name: "lint", state: "SUCCESS" }],
+  checks: [
+    { name: "rspec", state: "FAILURE", url: "https://example.com/acme/shop/actions/runs/1/job/2", job: 2 },
+    { name: "lint", state: "SUCCESS", url: "https://example.com/acme/shop/actions/runs/1/job/3", job: 3 },
+  ],
   deployment: { environment: "review-app", url: "https://example.com/preview" },
   reviews: [{ who: "alice", state: "CHANGES_REQUESTED" }],
   comments: [{ author: "bob", at: "2026-12-01T11:00:00Z", body: "Green on my side." }, { author: "alice", at: "2026-12-01T09:00:00Z", body: "Looks close." }],
@@ -227,5 +231,29 @@ export const DEMO_DETAIL = {
       comments: [{ author: "alice", at: "2026-12-01T09:00:00Z", body: "Typo." }, { author: "me", at: "2026-12-01T10:00:00Z", body: "Fixed." }] },
     { id: "t3", resolved: false, outdated: true, path: "README.md", line: null, canReply: true, canResolve: true, hunk: null,
       comments: [{ author: "bob", at: "2026-12-01T08:00:00Z", body: "Stale note." }] },
+  ],
+};
+
+// The demo's check log, of `checkLog`'s shape: the failed rspec job of DEMO_DETAIL.
+export const DEMO_LOG = {
+  title: "rspec",
+  problem: null,
+  steps: [["Set up job", "SUCCESS"], ["Run actions/checkout", "SUCCESS"], ["Run bundle exec rspec", "FAILURE"], ["Upload coverage", "SKIPPED"], ["Complete job", "SUCCESS"]]
+    .map(([name, state]) => ({ name, state })),
+  total: 412,
+  cut: true,
+  lines: [
+    { text: "Run bundle exec rspec", kind: "group" },
+    { text: "Randomized with seed 41807", kind: null },
+    { text: "Failures:", kind: null },
+    { text: "  1) Order#settled? counts pending refunds", kind: null },
+    { text: "     Failure/Error: expect(order).not_to be_settled", kind: null },
+    { text: "       expected `#<Order id: 7, state: \"paid\", total_cents: 4200, currency: \"EUR\", refunds_count: 1>.settled?` to be falsey, got true", kind: null },
+    { text: "     # ./spec/models/order_spec.rb:42:in `block (3 levels) in <top (required)>'", kind: null },
+    { text: "Finished in 38.21 seconds (files took 4.1 seconds to load)", kind: null },
+    { text: "1204 examples, 1 failure", kind: null },
+    { text: "Failed examples:", kind: null },
+    { text: "rspec ./spec/models/order_spec.rb:38 # Order#settled? counts pending refunds", kind: null },
+    { text: "Error: Process completed with exit code 1.", kind: "error" },
   ],
 };

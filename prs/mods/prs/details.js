@@ -2,10 +2,13 @@ export function afterRefresh(details) {
   return Object.fromEntries(Object.entries(details).filter(([, d]) => d.loading));
 }
 
+// What tells a check from another: two workflows may each have a job of one name, so an Actions check goes by its job.
+export const keyOf = (c) => c.job ?? c.name;
+
 export function checksShown(checks, most = 6) {
   const of = (state) => (checks ?? []).filter((c) => c.state === state);
   const failed = of("FAILURE");
-  const out = failed.slice(0, most).map((c) => ({ state: "FAILURE", label: c.name }));
+  const out = failed.slice(0, most).map((c) => ({ state: "FAILURE", label: c.name, key: keyOf(c) }));
   if (failed.length > most) out.push({ state: "FAILURE", label: `${failed.length - most} more failed` });
   if (of("PENDING").length) out.push({ state: "PENDING", label: `${of("PENDING").length} running` });
   if (of("SUCCESS").length) out.push({ state: "SUCCESS", label: `${of("SUCCESS").length} passed` });

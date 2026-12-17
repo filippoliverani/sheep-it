@@ -11,7 +11,7 @@ Four packages in Herdr's sharing format. Each has its mods under `mods/`, a `REC
 | Package | Mods | What it does |
 |---|---|---|
 | [`work/`](work/RECIPE.md) | `work` | Tickets from your issue tracker, pull requests, worktrees and spaces in one list. Starts a ticket in a new worktree with an agent. |
-| [`prs/`](prs/RECIPE.md) | `prs` | Pull requests split into "Needs me" and "Waiting on others", with review threads, reply, resolve, approve, merge and archive. `⇧R` has an agent review a pull request in the background, and you pick which of its comments to post. `⇧F` on your own pull request has an agent check your reviewers' comments, and another fix the ones you pick before one Submit pushes and replies. A status-row copy keeps count and posts alerts. |
+| [`prs/`](prs/RECIPE.md) | `prs` | Pull requests split into "Needs me" and "Waiting on others", with review threads, reply, resolve, approve, merge and archive, and a failed check's log on `f`. `⇧R` has an agent review a pull request in the background, and you pick which of its comments to post. `⇧F` on your own pull request has an agent check your reviewers' comments, and another fix the ones you pick before one Submit pushes and replies. A status-row copy keeps count and posts alerts. |
 | [`worktrees/`](worktrees/RECIPE.md) | `worktree-support`, `worktree-actions`, `worktree-new`, `worktree-tabs`, `worktree-new-menu`, `worktree-chrome` | Worktrees made by worktrunk as spaces: a sidebar that lists them under their repo, a menu, and a New worktree dialog. |
 | [`limits/`](limits/RECIPE.md) | `limits` | Plan limits of Claude Code, and of the other agents you list, on one key: each limit with a bar, its percentage and reset time, and whether usage credits are on, one tab per agent. |
 

@@ -16,9 +16,14 @@ const check = (name, state) => ({ name, state });
 test("passed and running checks are counted, only a failed one is named", () => {
   const checks = [check("rspec", "FAILURE"), check("lint", "SUCCESS"), check("build", "SUCCESS"), check("deploy", "PENDING"), check("scan", "FAILURE")];
   assert.deepEqual(checksShown(checks), [
-    { state: "FAILURE", label: "rspec" }, { state: "FAILURE", label: "scan" },
+    { state: "FAILURE", label: "rspec", key: "rspec" }, { state: "FAILURE", label: "scan", key: "scan" },
     { state: "PENDING", label: "1 running" }, { state: "SUCCESS", label: "2 passed" },
   ]);
+});
+
+test("two failed checks of one name are told apart by their Actions job, a check with no job by its name", () => {
+  const checks = [{ name: "test", state: "FAILURE", job: 1 }, { name: "test", state: "FAILURE", job: 2 }, { name: "ci/build", state: "FAILURE", job: null }];
+  assert.deepEqual(checksShown(checks).map((c) => c.key), [1, 2, "ci/build"]);
 });
 
 test("all green is one entry, and no checks is none", () => {
@@ -30,6 +35,7 @@ test("all green is one entry, and no checks is none", () => {
 test("past six failed checks the rest are counted", () => {
   const shown = checksShown(Array.from({ length: 8 }, (_, n) => check(`job-${n}`, "FAILURE")));
   assert.deepEqual(shown.map((c) => c.label), ["job-0", "job-1", "job-2", "job-3", "job-4", "job-5", "2 more failed"]);
+  assert.equal(shown.at(-1).key, undefined);
 });
 
 const deployed = (environment, state, createdAt, status, environmentUrl) => ({ environment, state, createdAt, latestStatus: { state: status, environmentUrl } });
