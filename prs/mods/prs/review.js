@@ -10,6 +10,7 @@ export function fill(text, vars) {
 
 // Starts the agent in the background and returns at once: `exec` is capped at 10 minutes and dies with its copy.
 // `set -m` puts the run in its own process group, so it outlives the dialog, a reload and the app (probe A1).
+// It runs under bash: dash (Linux's `sh`) turns `set -m` off without a terminal, leaving the run in the app's group.
 // `code` is renamed into place, so it is never read half-written.
 export const LAUNCH = `dir=$1; shift
 set -m
@@ -18,7 +19,7 @@ set -m
 echo $! > "$dir/pid"`;
 
 export function launchOf(dir, argv) {
-  return { cmd: "sh", args: ["-c", LAUNCH, "sh", dir, ...argv] };
+  return { cmd: "bash", args: ["-c", LAUNCH, "bash", dir, ...argv] };
 }
 
 // A run's subshell keeps the launcher's arguments, its folder among them: `ps` names them, empty when the pid is gone.
