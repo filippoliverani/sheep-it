@@ -29,7 +29,10 @@ jobs:
           node-version: 24
       # `herdr-app check` needs the app, so it stays a local gate (see AGENTS.md).
       - name: Tests
-        run: node --test prs/mods/prs/*.test.js work/mods/work/*.test.js worktrees/mods/worktree-new/*.test.js limits/mods/limits/*.test.js plugins/lib/*.test.mjs plugins/*/*.test.mjs scripts/*.test.mjs
+        run: node --test prs/mods/prs/*.test.js work/mods/work/*.test.js worktrees/mods/worktree-new/*.test.js limits/mods/limits/*.test.js plugins/lib/*.test.mjs plugins/*/*.test.mjs scripts/*.test.mjs site/*.test.mjs
+      - name: Site
+        working-directory: site
+        run: npm ci && npm run build
       - name: JavaScript syntax
         run: git ls-files '*.js' '*.mjs' | xargs -n 1 node --check
       - name: JavaScript lint

@@ -1,6 +1,6 @@
 # sheep-it
 
-Mods for the Herdr desktop app, and four plugins for the Herdr terminal multiplexer (`plugins/work`, `plugins/prs`, `plugins/worktrees`, `plugins/limits`, sharing `plugins/lib`) that run the mods' files in the terminal. The mods are in four packages in Herdr's sharing format: `work/`, `prs/`, `worktrees/` and `limits/`, each with `mods/<name>/`, a `RECIPE.md`, a `preview.png` and an optional `keys.json`. `README.md` lists what each one does.
+Mods for the Herdr desktop app, and four plugins for the Herdr terminal multiplexer (`plugins/work`, `plugins/prs`, `plugins/worktrees`, `plugins/limits`, sharing `plugins/lib`) that run the mods' files in the terminal. The mods are in four packages in Herdr's sharing format: `work/`, `prs/`, `worktrees/` and `limits/`, each with `mods/<name>/`, a `RECIPE.md`, a `preview.png` and an optional `keys.json`. `README.md` lists what each one does. `site/` is the promo page, an Astro site deployed to Cloudflare Workers by Cloudflare's Git integration on every push to `main`.
 
 ## Read first
 
@@ -19,14 +19,16 @@ Run both after every change, and report the output:
 ```sh
 sh scripts/sync.sh   # once per checkout and after a Herdr update
 herdr-app check ~/.config/herdr-app/mods/<name>   # pass: "check passed", exit 0; once per mod touched
-node --test prs/mods/prs/*.test.js work/mods/work/*.test.js worktrees/mods/worktree-new/*.test.js limits/mods/limits/*.test.js plugins/lib/*.test.mjs plugins/*/*.test.mjs scripts/*.test.mjs   # pass: fail 0
+node --test prs/mods/prs/*.test.js work/mods/work/*.test.js worktrees/mods/worktree-new/*.test.js limits/mods/limits/*.test.js plugins/lib/*.test.mjs plugins/*/*.test.mjs scripts/*.test.mjs site/*.test.mjs   # pass: fail 0
 ```
 
-`sh scripts/check.sh` runs all of it for every mod; CI cannot run `herdr-app check`, so this script is the only place every mod is checked.
+The promo site's gate is `cd site && npm ci && npm run build`: the drift check against README.md, then the Astro build; pass is exit 0.
+
+`sh scripts/check.sh` runs all of it for every mod, and the site gate, reinstalling only when `site/node_modules` is missing or older than `site/package-lock.json`; CI cannot run `herdr-app check`, so this script is the only place every mod is checked.
 
 `sh scripts/preview.sh <mod> <package>/preview.png` retakes a preview: the mod alone, from its demo rows, in a throwaway window, 1600px wide. `worktrees/preview.png` is the exception: the sidebar alone, cropped to it, since 1600px would be mostly empty. Look at the picture before committing it.
 
-`herdr-app check` renders only the first frame from demo data. It does not press keys, run later async states or call GitHub. For anything a check cannot reach, look at the app (`herdr-app shot file.png`, `herdr-app status` for errors) or say plainly that it was not verified. Use `node --check <file>` for syntax, `oxlint --deny-warnings` for JavaScript lint (`.oxlintrc.json` skips the three clones and turns off, per file, only rules that fire on intended code: `then` as a state field, ANSI-escape regexes), and `sh -n <file>` for the `.sh` files in `plugins/lib` and `scripts`. `.github/workflows/ci.yml` runs zizmor and actionlint on the workflows (actions pinned by commit SHA, `persist-credentials: false`; run `zizmor .github/` and `actionlint` locally after editing one), the tests, both syntax checks, oxlint and `shellcheck` on every push, and that `problems.js`, `trees.js`, `plain.js` and their tests are the same files in `prs` and `work`; it cannot run `herdr-app check`. `.github/dependabot.yml` keeps those action pins current, and GitHub's CodeQL default setup, secret scanning and push protection run outside the repo, in its settings. `tsc -p <mod>/jsconfig.json` is not a gate: Herdr's type files give `theme()` colours and `shared()` types the mods cannot satisfy, so it reports errors on correct code, Herdr's own included.
+`herdr-app check` renders only the first frame from demo data. It does not press keys, run later async states or call GitHub. For anything a check cannot reach, look at the app (`herdr-app shot file.png`, `herdr-app status` for errors) or say plainly that it was not verified. Use `node --check <file>` for syntax, `oxlint --deny-warnings` for JavaScript lint (`.oxlintrc.json` skips the three clones and turns off, per file, only rules that fire on intended code: `then` as a state field, ANSI-escape regexes), and `sh -n <file>` for the `.sh` files in `plugins/lib` and `scripts`. `.github/workflows/ci.yml` runs zizmor and actionlint on the workflows (actions pinned by commit SHA, `persist-credentials: false`; run `zizmor .github/` and `actionlint` locally after editing one), the tests, both syntax checks, oxlint, `shellcheck` and the site build on every push, and that `problems.js`, `trees.js`, `plain.js` and their tests are the same files in `prs` and `work`; it cannot run `herdr-app check`. `.github/dependabot.yml` keeps those action pins and the site's npm packages current, and GitHub's CodeQL default setup, secret scanning and push protection run outside the repo, in its settings. `tsc -p <mod>/jsconfig.json` is not a gate: Herdr's type files give `theme()` colours and `shared()` types the mods cannot satisfy, so it reports errors on correct code, Herdr's own included.
 
 ## Conventions here
 
@@ -45,6 +47,7 @@ node --test prs/mods/prs/*.test.js work/mods/work/*.test.js worktrees/mods/workt
 - **Nothing setup-specific in tracked files**: no real ticket prefixes, org or repo names, or local paths, in code, demo rows, tests, examples or recipes. Use `ABC-1`, `acme/shop`, `example.com`.
 - **The three clones** (`worktree-support` from `spaces`, `worktree-tabs` from `tabs`, `worktree-chrome` from `workspace-chrome`; see `cloned_from` in each `mod.json`) stay as close to their source as possible. Change only what the worktree workflow needs, so they can be re-cloned when Herdr updates the original. Their hard-coded colours and timers are Herdr's. They are Apache-2.0 derivatives: keep the change note at the top of each file, and update `NOTICE` when what they change does.
 - **Extend a shipped mod before cloning it**: when the change fits in a method the shipped class already has, subclass a git-ignored copy of the installed file (`worktree-new-menu` over `new-menu-base.js`, copied by `sh scripts/sync.sh`) and call `super`. Clone only when the change sits inside `render`.
+- **An install line or requirement shown on the site lives in `site/facts.mjs`**, worded as README.md words it: the build fails naming every string README.md lacks, so change README.md and `facts.mjs` together, and never type such a line into a page. Pushing `main` deploys the site.
 - **Writes to GitHub and the issue tracker are real** (reply, resolve, approve, merge, ticket transitions). Do not trigger them to test; use read-only calls, or ask for a scratch PR.
 
 ## Plugins

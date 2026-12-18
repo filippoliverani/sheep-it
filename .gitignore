@@ -8,3 +8,7 @@ limits/mods/limits/config.js
 worktrees/mods/*/*-base.js
 # a link to the agents' notes outside the repo
 /memory
+# the promo site's installed packages and build output
+site/node_modules
+site/dist
+site/.astro

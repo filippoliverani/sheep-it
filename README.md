@@ -49,7 +49,10 @@ Built and used on macOS. The Linux paths (`xdg-open`, the `Ctrl` key labels) are
 Ask your agent in Herdr to add a package, with the package's folder on GitHub:
 
 ```
+Add the mod at https://github.com/filippoliverani/sheep-it/tree/main/work
 Add the mod at https://github.com/filippoliverani/sheep-it/tree/main/prs
+Add the mod at https://github.com/filippoliverani/sheep-it/tree/main/worktrees
+Add the mod at https://github.com/filippoliverani/sheep-it/tree/main/limits
 ```
 
 This is how Herdr adds a shared mod. The agent reads the recipe, copies the package's mods into `~/.config/herdr-app/mods/`, merges its `keys.json` into yours and checks each mod. A name you already use is renamed, never overwritten.
@@ -117,10 +120,10 @@ After every change:
 
 ```sh
 herdr-app check ~/.config/herdr-app/mods/<name>   # each mod you touched
-node --test prs/mods/prs/*.test.js work/mods/work/*.test.js worktrees/mods/worktree-new/*.test.js limits/mods/limits/*.test.js plugins/lib/*.test.mjs plugins/*/*.test.mjs scripts/*.test.mjs   # from the repo root
+node --test prs/mods/prs/*.test.js work/mods/work/*.test.js worktrees/mods/worktree-new/*.test.js limits/mods/limits/*.test.js plugins/lib/*.test.mjs plugins/*/*.test.mjs scripts/*.test.mjs site/*.test.mjs   # from the repo root
 ```
 
-`sh scripts/check.sh` runs both for every mod, with the copied-file, syntax, lint and shell-script checks CI makes. To run it before every push: `ln -s ../../scripts/check.sh .git/hooks/pre-push` (with a global `core.hooksPath`, your global `pre-push` has to call the repo's). As a hook it checks the working tree, not the commits being pushed, so uncommitted changes count.
+`sh scripts/check.sh` runs both for every mod, with the copied-file, syntax, lint and shell-script checks CI makes, and builds the promo site in `site/` (its check against this README, then Astro). To run it before every push: `ln -s ../../scripts/check.sh .git/hooks/pre-push` (with a global `core.hooksPath`, your global `pre-push` has to call the repo's). As a hook it checks the working tree, not the commits being pushed, so uncommitted changes count.
 
 `AGENTS.md` has the conventions for working on these mods and plugins.
 

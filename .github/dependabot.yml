@@ -1,4 +1,4 @@
-# The CI actions are pinned to commit SHAs; this keeps the pins, and their version comments, current.
+# Keeps the CI actions' commit-SHA pins, with their version comments, and the promo site's npm packages current.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -9,4 +9,13 @@ updates:
       default-days: 7
     groups:
       actions:
+        patterns: ["*"]
+  - package-ecosystem: npm
+    directory: /site
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      site:
         patterns: ["*"]

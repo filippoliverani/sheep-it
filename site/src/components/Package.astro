@@ -1,0 +1,27 @@
+---
+import { Picture } from "astro:assets";
+
+const { name, keys, title, image, alt, install, flip = false, narrow = false } = Astro.props;
+const widths = [...new Set([640, 960, image.width].filter((width) => width <= image.width))];
+const sizes = narrow ? "320px" : "(min-width: 900px) 640px, calc(100vw - 48px)";
+const classes = ["package", flip && "flip", narrow && "narrow"].filter(Boolean).join(" ");
+---
+<section class={classes}>
+  <div class="wrap">
+    <div class="package-text">
+      <p class="package-name">
+        {keys && <span>{Array.from(keys).map((key) => <kbd>{key}</kbd>)}</span>}
+        {name}
+      </p>
+      <h3>{title}</h3>
+      <p><slot /></p>
+    </div>
+    <div class="package-shot">
+      <Picture src={image} formats={["avif", "webp"]} widths={widths} sizes={sizes} alt={alt} loading="lazy" />
+    </div>
+    <div class="install">
+      <p>Ask your agent in Herdr:</p>
+      <pre tabindex="0"><code>{install}</code></pre>
+    </div>
+  </div>
+</section>

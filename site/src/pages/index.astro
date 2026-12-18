@@ -1,0 +1,127 @@
+---
+import { Picture, getImage } from "astro:assets";
+import Package from "../components/Package.astro";
+import { packages, plugins, requirements } from "../../facts.mjs";
+import { html } from "../../inline.mjs";
+import "../styles/site.css";
+import fredoka from "../fonts/fredoka-latin-wght-normal.woff2?url";
+import atkinson from "../fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2?url";
+import logo from "../../../logo.png";
+import workShot from "../../../work/preview.png";
+import prsShot from "../../../prs/preview.png";
+import worktreesShot from "../../../worktrees/preview.png";
+import limitsShot from "../../../limits/preview.png";
+
+const icon = await getImage({ src: logo, width: 64, height: 64, format: "png" });
+const github = "https://github.com/filippoliverani/sheep-it";
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sheep-it: Herdr mods from ticket to merged pull request</title>
+    <meta name="description" content="Herdr mods that take a ticket to a merged pull request. Start a ticket in a worktree with an agent on it, review with agents, merge from the keyboard." />
+    <link rel="canonical" href="https://sheep-it.filippoliverani.com/" />
+    <link rel="icon" type="image/png" href={icon.src} />
+    <link rel="preload" as="font" type="font/woff2" href={fredoka} crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href={atkinson} crossorigin />
+  </head>
+  <body>
+    <main>
+      <header class="hero">
+        <div class="wrap">
+          <div class="hero-text">
+            <h1>From ticket to merged pull request, without leaving Herdr.</h1>
+            <p class="lede">Sheep-it is four Herdr mods that know about each other. Your Jira or Linear tickets and your GitHub pull requests sit one key away. Each can get a worktree with an agent working in it.</p>
+            <div class="install">
+              <p>Ask your agent in Herdr:</p>
+              <pre tabindex="0"><code>{packages.work}</code></pre>
+            </div>
+            <p class="after">Start with Work, or pick any of the four below. Each one works alone.</p>
+            <p><a href={github}>Source on GitHub</a></p>
+          </div>
+          <div class="hero-sheep">
+            <Picture src={logo} formats={["avif", "webp"]} widths={[160, 320, 512]} sizes="(max-width: 640px) 160px, 320px" alt="A sheep waving a flag that says Sheep it!" loading="eager" fetchpriority="high" />
+          </div>
+        </div>
+        <svg class="hill" viewBox="0 0 1440 120" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+          <path d="M0 64 C 240 16 480 8 760 40 S 1240 96 1440 36 L 1440 120 L 0 120 Z" />
+        </svg>
+      </header>
+
+      <section>
+        <div class="wrap">
+          <h2>One loop, four keys</h2>
+          <ol class="loop">
+            <li><strong><kbd>⌘</kbd><kbd>K</kbd> Work.</strong> Your tickets, their pull requests and worktrees in one list. Enter on a ticket nobody started opens a new worktree with an agent already on it.</li>
+            <li><strong><kbd>⌘</kbd><kbd>⇧</kbd><kbd>G</kbd> Pull requests.</strong> What needs you, split from what waits on others. An agent reviews a pull request in the background, and you keep, edit or drop its comments before anything is posted.</li>
+            <li><strong>The sidebar.</strong> Every worktree under its repo, with its branch state, pull request and ticket. Made by worktrunk, so your hooks run.</li>
+            <li><strong><kbd>⌘</kbd><kbd>U</kbd> Limits.</strong> How much of your agents' plan is left, before you start the next one.</li>
+          </ol>
+        </div>
+      </section>
+
+      <Package name="Work" keys="⌘K" title="Everything you're working on, in one list" image={workShot} alt="The Work dialog: tickets grouped by project, each with its pull request and worktree." install={packages.work} flip>
+        Each ticket sits beside its pull request, its worktree and the space open on it. Type to filter, Enter to go there. A ticket nobody started opens a new space with an agent already on it.
+      </Package>
+
+      <Package name="Pull requests" keys="⌘⇧G" title="Review threads, CI and agents, without the browser tab" image={prsShot} alt="The Pull requests dialog: a list of pull requests that need me, and the selected one's checks, agent review and a diff thread." install={packages.prs}>
+        Open pull requests split into "Needs me" and "Waiting on others". Read checks, reviews and threads on the right; reply, resolve, approve and merge from the keyboard. <kbd>⇧</kbd><kbd>R</kbd> has an agent review a pull request. On your own pull request, <kbd>⇧</kbd><kbd>F</kbd> has an agent check what your reviewers asked. You pick the comments worth fixing, another agent fixes them test-first, and one Submit pushes and replies. <kbd>⇧</kbd><kbd>Q</kbd> has an agent walk the QA steps in the worktree. A copy in the status row counts what needs you and posts a toast when something new does.
+      </Package>
+
+      <Package name="Worktrees" title="Worktrees as spaces, made by worktrunk" image={worktreesShot} alt="The worktree sidebar: worktrees listed under their repo, each with its branch and pull request." install={packages.worktrees} flip narrow>
+        The sidebar lists every worktree under its repo, whoever made it. Each row shows its branch state, its pull request and its ticket. New worktrees come from a dialog or the menu. Worktrees go through worktrunk, so its hooks run and checkouts land where it puts them.
+      </Package>
+
+      <Package name="Limits" keys="⌘U" title="Know what's left before you start an agent" image={limitsShot} alt="The Limits dialog: Claude's session and weekly limits as bars, each with a tick at the even pace." install={packages.limits}>
+        Claude Code's plan limits on one key. The 5-hour session and the week each get a bar, a reset time and a tick for where steady use would be by now. List Codex, Copilot, Antigravity or Grok too and each gets a tab. A status-row copy shows the limit nearest its cap all the time.
+      </Package>
+
+      <section>
+        <div class="wrap">
+          <h2>Live in the terminal instead?</h2>
+          <p class="lede">The same lists run as plugins for Herdr the terminal multiplexer, on the mods' own code, with fzf for every list. Alerts arrive as Herdr toasts, and the sidebar gets your ticket, pull request and CI state.</p>
+          <pre class="terminal" tabindex="0"><code>{Object.values(plugins).join("\n")}</code></pre>
+        </div>
+      </section>
+
+      <section>
+        <div class="wrap narrow-column">
+          <h2>New to Herdr?</h2>
+          <p>Herdr is a desktop app for terminals and coding agents. Its whole interface is files an agent can edit, and mods are panels anyone can write and share. Sheep-it is a set of them. Install Herdr first, then come back for the install lines.</p>
+          <p><a href="https://herdr.dev">Get Herdr</a></p>
+        </div>
+      </section>
+
+      <section>
+        <div class="wrap">
+          <h2>What it needs, and what it touches</h2>
+          <div class="needs">
+            <ul>
+              {requirements.map((item) => <li set:html={html(item.join(": "))} />)}
+            </ul>
+            <p>What you send from Sheep-it is real. Replies and merges land on GitHub, and a moved ticket moves in your tracker. Anything that pushes or runs a pull request's code asks for a second key first. Built and used on macOS; Linux is untested.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="close">
+        <div class="wrap">
+          <h2>Sheep it.</h2>
+          <p>Pick a package, paste its line to your agent, and go merge something.</p>
+          <div class="install">
+            <p>Ask your agent in Herdr:</p>
+            <pre tabindex="0"><code>{packages.work}</code></pre>
+          </div>
+          <p><a href={github}>Source on GitHub</a></p>
+        </div>
+      </section>
+    </main>
+    <footer>
+      <div class="wrap">
+        <p>Apache-2.0. Made by Filippo Liverani. <a href={github}>Source on GitHub.</a></p>
+      </div>
+    </footer>
+  </body>
+</html>
