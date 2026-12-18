@@ -1,6 +1,6 @@
 const said = (pr) => [...pr.comments, ...pr.threads.map((t) => t.last).filter(Boolean)];
 
-export const heardOf = (pr, me) => said(pr).filter((c) => c.author !== me).map((c) => c.at).reduce((a, b) => (b > a ? b : a), "") || null;
+export const heardOf = (pr, me) => [...said(pr), ...pr.reviews].filter((c) => c.author !== me).map((c) => c.at).reduce((a, b) => (b > a ? b : a), "") || null;
 
 function reReview(pr) {
   const mine = pr.myReview;

@@ -15,19 +15,19 @@ async function out(cmd, args, options = {}) {
 
 const repos = () => config.projects.flatMap((p) => Object.keys(p.repos).map((name) => `repo:${p.owner}/${name}`)).join(" ");
 
-const fields = (body) => `number title url isDraft headRefName headRefOid isCrossRepository reviewDecision mergeable mergeStateStatus updatedAt
+const fields = `number title url isDraft headRefName headRefOid isCrossRepository reviewDecision mergeable mergeStateStatus updatedAt
   author{login} repository{nameWithOwner}
   reviewRequests(first:10){nodes{requestedReviewer{__typename ...on User{login}}}}
   viewerLatestReview{state submittedAt commit{oid}}
   commits(last:1){nodes{commit{statusCheckRollup{state}}}}
-  reviewThreads(first:30){nodes{isResolved isOutdated comments(last:1){nodes{author{login} createdAt${body}}}}}
-  comments(last:10){nodes{author{login} createdAt${body}}}
-  reviews(last:30){nodes{author{login} submittedAt body}}`;
+  reviewThreads(first:30){nodes{isResolved isOutdated comments(last:1){nodes{author{login} createdAt body}}}}
+  comments(last:10){nodes{author{login} createdAt body}}
+  reviews(last:100){nodes{author{login} submittedAt body}}`;
 
-const search = (alias, qualifier, body = "") =>
-  `${alias}: search(query:"is:pr is:open archived:false ${qualifier} ${repos()}", type:ISSUE, first:30){nodes{...on PullRequest{${fields(body)}}}}`;
+const search = (alias, qualifier) =>
+  `${alias}: search(query:"is:pr is:open archived:false ${qualifier} ${repos()}", type:ISSUE, first:30){nodes{...on PullRequest{${fields}}}}`;
 
-const queries = () => [search("found", "author:@me"), search("found", "user-review-requested:@me"), search("found", "reviewed-by:@me -author:@me"), search("found", "mentions:@me", " body")].map((s) => `query { viewer{login} ${s} }`);
+const queries = () => [search("found", "author:@me"), search("found", "user-review-requested:@me"), search("found", "reviewed-by:@me -author:@me"), search("found", "mentions:@me")].map((s) => `query { viewer{login} ${s} }`);
 
 const comment = (c) => ({ author: c.author?.login ?? "", at: c.createdAt, body: c.body });
 

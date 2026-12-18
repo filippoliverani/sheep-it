@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { afterRefresh, checksShown, stampOf, carried, due, newestFirst, commentsHeading, commentIds, deploymentOf, web, conversation, saidOf, folds, foldLabel, toggledAll, readable } from "./details.js";
+import { afterRefresh, checksShown, stampOf, carried, due, newestFirst, commentsHeading, commentIds, deploymentOf, web, conversation, saidOf, folds, foldLabel, toggledAll, readable, visible } from "./details.js";
 
 test("a forced refresh drops a failed and a fetched detail, and keeps one still loading", () => {
   const details = {
@@ -281,4 +281,13 @@ test("the key opens every folded entry, and closes them all once all are open", 
   assert.deepEqual(given, new Set(["a"]));
   assert.equal(foldLabel(false), "expand bot comments");
   assert.equal(foldLabel(true), "collapse bot comments");
+});
+
+test("a person's text loses its hidden comments and nothing else", () => {
+  assert.equal(
+    visible("<!-- Describe the change -->\n\n## What\n\nFixes <details> in `Array<String>`. <!-- note\nto self -->Done.\n\n<!-- checklist -->\n\nKeep `<!-- this -->`."),
+    "\n\n## What\n\nFixes <details> in `Array<String>`. Done.\n\nKeep `<!-- this -->`.",
+  );
+  assert.equal(visible("a <!-- open"), "a <!-- open");
+  assert.equal(visible(null), "");
 });

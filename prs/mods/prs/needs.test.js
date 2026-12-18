@@ -68,9 +68,23 @@ test("a mention in a review's body is a mention until I answer", () => {
   assert.equal(classify(pr({ reviews: [{ ...named, author: "me" }] }), "me"), null);
 });
 
-test("a review's body is not a new comment", () => {
-  const named = { author: "bob", at: "2026-12-01T14:00:00Z", body: "Looks good, @Me can you check the migration?" };
-  assert.equal(heardOf(pr({ reviews: [named] }), "me"), null);
+test("a mention in a thread's last comment is a mention on any listed pull request", () => {
+  const asked = { resolved: false, outdated: false, last: { author: "bob", at: "2026-12-01T14:00:00Z", body: "@me is this still needed?" } };
+  assert.deepEqual(classify(pr({ threads: [asked] }), "me"), { group: "needs", reasons: ["mention"] });
+  assert.deepEqual(classify(pr({ author: "me", mine: true, threads: [asked] }), "me").reasons, ["unanswered-comments", "mention"]);
+  assert.equal(classify(pr({ threads: [asked], comments: [{ author: "me", at: "2026-12-01T15:00:00Z", body: "No" }] }), "me"), null);
+});
+
+test("a review's body by someone else is a new comment", () => {
+  const named = { author: "bob", at: "2026-12-01T14:00:00Z", body: "Looks good." };
+  assert.equal(heardOf(pr({ reviews: [named] }), "me"), "2026-12-01T14:00:00Z");
+  assert.equal(heardOf(pr({ reviews: [{ ...named, author: "me" }] }), "me"), null);
+  assert.equal(heardOf(pr({ reviews: [named], comments: [{ author: "carol", at: "2026-12-01T16:00:00Z" }] }), "me"), "2026-12-01T16:00:00Z");
+});
+
+test("the author's review body after my review does not ask for a re-review", () => {
+  const reviewed = { state: "COMMENTED", at: "2026-12-01T10:00:00Z", commit: "c1" };
+  assert.equal(classify(pr({ author: "bob", head: "c1", myReview: reviewed, reviews: [{ author: "bob", at: "2026-12-01T14:00:00Z", body: "Replied inline." }] }), "me"), null);
 });
 
 test("naming a longer login is not a mention of mine", () => {

@@ -75,6 +75,9 @@ export const saidOf = (entry) => (entry?.state ? SAID[entry.state] ?? "reviewed"
 const TAG = /<\/?(?:details|summary|picture|source|img|a|sub|sup|dl|dd|dt|ol|ul|li|p|div|span|strong|em|b|i|blockquote|br|hr|h[1-6]|table|thead|tbody|tr|td|th|code|pre|kbd)\b[^>]*>/gi;
 const blank = (line) => !line.replace(/^[>\s]+$/, "");
 
+// A person's text is shown without its hidden comments and with everything else as written.
+export const visible = (text) => String(text ?? "").replace(/(`[^`\n]*`)|<!--[\s\S]*?-->/g, (_, code) => code ?? "").replace(/\n{3,}/g, "\n\n");
+
 // What a bot's markup says once its HTML is gone: comments and tags dropped, a collapsible section's title kept as a line.
 export function readable(text) {
   return String(text ?? "")

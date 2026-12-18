@@ -1,6 +1,6 @@
 import { config } from "../../prs/mods/prs/settings.js";
 import { apart, matching, changedSince, whatChanged, ageOf } from "../../prs/mods/prs/needs.js";
-import { checksShown, commentsHeading, saidOf, folds, readable } from "../../prs/mods/prs/details.js";
+import { checksShown, commentsHeading, saidOf, folds, readable, visible } from "../../prs/mods/prs/details.js";
 import { SOURCES } from "../../prs/mods/prs/data.js";
 import { problemsOf, waitOf } from "../../prs/mods/prs/problems.js";
 import { langOf, langNamed, tokens, hunkRows, segments } from "../../prs/mods/prs/code.js";
@@ -119,12 +119,14 @@ export function header(data, archived, since, note = null, width = 72, shown = K
 
 const code = (text, lang) => tokens(text, lang).map((t) => (t.kind ? paint(SYNTAX[t.kind], t.text) : t.text)).join("");
 
-function prose(markdown, width, lang = null, indent = "  ", tidy = (text) => text) {
-  return segments(markdown).flatMap((part) => {
+function prose(markdown, width, lang = null, indent = "  ", tidy = visible) {
+  const lines = segments(markdown).flatMap((part) => {
     if (part.kind === "text") return tidy(part.text).split("\n").map((line) => `${indent}${line}`);
     const known = langNamed(part.info) ?? lang;
     return part.lines.map((line) => cut(`${indent}${dim("│")} ${code(line, known)}`, width));
   });
+  const from = lines.findIndex((l) => l.trim());
+  return from < 0 ? [] : lines.slice(from, lines.findLastIndex((l) => l.trim()) + 1);
 }
 
 function rule(text, width) {
@@ -150,6 +152,11 @@ function card(th, width, full = false) {
   return lines;
 }
 
+const described = (body, width) => {
+  const lines = prose(body ?? "", width);
+  return lines.length ? lines : prose("No description.", width);
+};
+
 export function detailText(item, detail, width = 80, { since = 0, archived = false, expanded = false } = {}) {
   const d = detail ?? {};
   const name = (text) => fg(ACCENT)(text);
@@ -167,7 +174,7 @@ export function detailText(item, detail, width = 80, { since = 0, archived = fal
   lines.push("");
   if (!detail) lines.push(dim("Loading…"));
   if (d.error) lines.push(fg("red")(d.error));
-  if (d.facts) lines.push(rule(`${bold(item.author)} ${dim("opened this pull request")}`, width), ...prose(d.body?.trim() || "No description.", width), "");
+  if (d.facts) lines.push(rule(`${bold(item.author)} ${dim("opened this pull request")}`, width), ...described(d.body, width), "");
   for (const th of d.threads ?? []) lines.push(...card(th, width), "");
   if (commentsHeading(d)) lines.push(dim(commentsHeading(d)), "");
   for (const c of d.comments ?? []) {
@@ -175,7 +182,7 @@ export function detailText(item, detail, width = 80, { since = 0, archived = fal
     const head = [bold(c.author || "ghost"), c.bot && dim("(bot)"), mark && paint(mark[1], mark[0]), dim(`${saidOf(c)} ${ago(c.at)}`)].filter(Boolean).join(" ");
     lines.push(rule(head, width));
     if (folds(c) && !expanded) lines.push(cut(`  ${[c.gist, dim(`${c.lines} lines`)].filter(Boolean).join(dim(" · "))}`, width));
-    else lines.push(...prose(c.body ?? "", width, null, "  ", c.bot ? readable : undefined));
+    else lines.push(...prose(c.body ?? "", width, null, "  ", c.bot ? readable : visible));
     lines.push("");
   }
   return lines.join("\n");

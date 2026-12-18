@@ -73,3 +73,27 @@ test("a person's comment is drawn as written in the popup", () => {
 
   assert.ok(text.split("\n").includes("  <summary>Log</summary>"), text);
 });
+
+test("the popup drops hidden comments from the description and people's comments", () => {
+  const detail = {
+    ...DEMO_DETAIL,
+    body: "<!-- Describe the change -->\n\nAdds the badge.\n\n```html\n<!-- kept -->\n```",
+    comments: [{ author: "alice", at: "2026-12-01T09:00:00Z", bot: false, body: "Fine. <!-- sticky:1 -->\n<details>\n<summary>Log</summary>\nx\n</details>" }],
+    threads: [{ ...DEMO_DETAIL.threads[0], comments: [{ author: "alice", at: "2026-12-01T09:00:00Z", body: "<!-- tool -->\nWhy not `find_by`?" }] }],
+  };
+  const text = plain(detailText(DEMO.items[4], detail, 100));
+  const lines = text.split("\n").map((line) => line.trimEnd());
+
+  assert.equal(lines[lines.findIndex((line) => /opened this pull request/.test(line)) + 1], "  Adds the badge.", text);
+  assert.ok(lines.includes("  Fine."), text);
+  assert.ok(lines.includes("  <summary>Log</summary>"), text);
+  assert.ok(lines.includes("    Why not `find_by`?"), text);
+  assert.match(text, /<!-- kept -->/);
+  assert.doesNotMatch(text, /Describe the change|sticky:1|<!-- tool/);
+});
+
+test("a description of only hidden comments reads No description.", () => {
+  const text = plain(detailText(DEMO.items[4], { ...DEMO_DETAIL, body: "<!-- Describe the change -->\n\n<!-- Checklist -->" }, 100));
+
+  assert.ok(text.split("\n").includes("  No description."), text);
+});
