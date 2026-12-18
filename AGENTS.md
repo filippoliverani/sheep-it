@@ -1,6 +1,6 @@
 # sheep-it
 
-Mods for the Herdr desktop app, and four plugins for the Herdr terminal multiplexer (`plugins/work`, `plugins/prs`, `plugins/worktrees`, `plugins/limits`, sharing `plugins/lib`) that run the mods' files in the terminal. The mods are in four packages in Herdr's sharing format: `work/`, `prs/`, `worktrees/` and `limits/`, each with `mods/<name>/`, a `RECIPE.md`, a `preview.png` and an optional `keys.json`. `README.md` lists what each one does. `site/` is the promo page, an Astro site deployed to Cloudflare Workers by Cloudflare's Git integration on every push to `main`.
+Mods for the Herdr desktop app, and four plugins for the Herdr terminal multiplexer (`plugins/work`, `plugins/prs`, `plugins/worktrees`, `plugins/limits`, sharing `plugins/lib`) that run the mods' files in the terminal. The mods are in four packages in Herdr's sharing format: `work/`, `prs/`, `worktrees/` and `limits/`, each with `mods/<name>/`, a `RECIPE.md`, a `preview.png` and an optional `keys.json`. `README.md` lists what each one does. `site/` is the promo page, an Astro site deployed to Cloudflare Workers by Cloudflare's Git integration on every push to `main`, with build and deploy commands set in the Cloudflare dashboard, not in this repo. By hand it deploys with `cf` (config in `site/cloudflare.config.ts`, the build in `site/.cloudflare/output/`): `npm run deploy` builds, drift check first, then deploys that build with `cf deploy --prebuilt`, telemetry off.
 
 ## Read first
 

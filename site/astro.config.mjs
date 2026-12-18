@@ -1,3 +1,9 @@
 import { defineConfig } from "astro/config";
+import cloudflare from "@astrojs/cloudflare";
 
-export default defineConfig({ site: "https://sheep-it.filippoliverani.com" });
+// A static page: images are made at build time and there are no sessions, so the Worker needs no Images or KV binding.
+export default defineConfig({
+  site: "https://sheep-it.filippoliverani.com",
+  adapter: cloudflare({ imageService: "compile" }),
+  session: false,
+});

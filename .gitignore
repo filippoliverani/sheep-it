@@ -12,3 +12,4 @@ worktrees/mods/*/*-base.js
 site/node_modules
 site/dist
 site/.astro
+site/.cloudflare
