@@ -68,6 +68,8 @@ function resolved(cli) {
     // A QA run executes the pull request's code: never read-only from a preset, only from config.js.
     qa: { prompt: QA_PROMPT, command: preset.qa, reads: preset.reads, readOnly: false, resume: preset.resume },
     editor: null,
+    // The viewer `d` gives a pull request's diff to, on stdin.
+    diff: ["diffnav"],
     refreshMs: 300000,
   };
 }
@@ -79,6 +81,7 @@ export const config = { ...DEFAULTS };
 // A command of your own is not the preset's: unless it says otherwise, it may write and it answers in text.
 const UNKNOWN = { reads: "text", readOnly: false };
 const own = (part, unknown) => (part?.command === undefined ? part : { ...unknown, ...part });
+const isCommand = (words) => Array.isArray(words) && words.length > 0 && words.every((w) => typeof w === "string" && w !== "");
 
 export async function configure(load = () => import("./config.js")) {
   try {
@@ -87,6 +90,7 @@ export async function configure(load = () => import("./config.js")) {
     if (!Object.hasOwn(CLIS, cli)) return `Unknown cli "${cli}": one of ${Object.keys(CLIS).join(", ")}`;
     const reads = [mine?.review?.reads, mine?.address?.triage?.reads, mine?.address?.fix?.reads, mine?.qa?.reads].find((r) => r !== undefined && !READS.includes(r));
     if (reads !== undefined) return `Unknown reads "${reads}": one of ${READS.join(", ")}`;
+    if (mine?.diff !== undefined && !isCommand(mine.diff)) return 'diff must be a command as a list of words, like ["diffnav"]';
     const D = resolved(cli);
     Object.assign(config, D, mine, {
       cli,

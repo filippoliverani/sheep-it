@@ -135,7 +135,22 @@ export function toggled(archived, items, url, now) {
 
 export function diffOf(item) {
   const since = item.reasons.includes("re-review") && Boolean(item.reviewed) && item.reviewed !== item.head;
-  return { url: since ? `${item.url}/files/${item.reviewed}..${item.head}` : `${item.url}/files`, since };
+  const source = since ? ["gh", "api", "-H", "Accept: application/vnd.github.diff", `repos/${item.repo}/compare/${item.reviewed}...${item.head}`] : ["gh", "pr", "diff", item.url];
+  return { since, source };
+}
+
+const quoted = (s) => `'${String(s).replaceAll("'", "'\\''")}'`;
+
+export function showing(source, viewer) {
+  const script = [
+    `f=$(mktemp) || exit 1`,
+    `trap 'rm -f "$f"' EXIT`,
+    `if ${source.map(quoted).join(" ")} > "$f" && "$@" < "$f"; then exit 0; fi`,
+    `printf '\\nThe diff did not open: see the line above. The viewer is \`diff\` in config.js. Press enter to close. '`,
+    "read -r _",
+    "exit 1",
+  ].join("; ");
+  return ["sh", "-c", script, "sh", ...viewer];
 }
 
 // paths: pull request url -> its worktree's top folder.

@@ -10,7 +10,7 @@ import { createSession } from "../lib/session.mjs";
 import { pick, format } from "../lib/fzf.mjs";
 import { config } from "../../prs/mods/prs/settings.js";
 import { detail, worktreeFor, reply, resolve, approve, merge, SOURCES } from "../../prs/mods/prs/data.js";
-import { apart, archivedNow, toggled, nextChanged, diffOf, tokenOf } from "../../prs/mods/prs/needs.js";
+import { apart, archivedNow, toggled, nextChanged, diffOf, showing, tokenOf } from "../../prs/mods/prs/needs.js";
 import { problemsOf } from "../../prs/mods/prs/problems.js";
 import { folds, foldLabel } from "../../prs/mods/prs/details.js";
 import { checkoutOf, itemsOn, treesOf, hereOf } from "./look.mjs";
@@ -291,8 +291,11 @@ export async function act(verb, url) {
   const { data, items, archived, v } = await current();
   const item = items.find((i) => i.url === url);
   if (verb === "open" && item) await browse(item.url);
-  else if (verb === "diff" && item) await browse(diffOf(item).url);
-  else if (verb === "archive" && item) await state.write("archived", toggled(archived, items, item.url, Date.now()));
+  else if (verb === "diff" && item) {
+    process.stdout.write("\x1b[H\x1b[2J");
+    const [cmd, ...args] = showing(diffOf(item).source, config.diff);
+    spawnSync(cmd, args, { stdio: "inherit" });
+  } else if (verb === "archive" && item) await state.write("archived", toggled(archived, items, item.url, Date.now()));
   else if (verb === "fold") await state.write("view", { ...v, showArchived: !v.showArchived });
   else if (verb === "expand" && item) {
     if ((await cached(item))?.comments?.some(folds)) await state.write("view", { ...v, expanded: v.expanded === item.url ? null : item.url });
@@ -330,7 +333,7 @@ function fzfArgs(head) {
     "--bind", [
       "j:down", "k:up",
       `o:execute-silent(${cli("act", "open", "{2}")})`,
-      `d:execute-silent(${cli("act", "diff", "{2}")})`,
+      `d:execute(${cli("act", "diff", "{2}")})`,
       `n:transform(${cli("act", "next", "{2}")})`,
       ...ZONED.map(keyed),
       `X:execute-silent(${cli("act", "fold")})+reload(${cli("rows")})`,

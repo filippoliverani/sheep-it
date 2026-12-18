@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { classify, heardOf, alertsOf, unreadOf, matching, tokenOf, urlFor, stamped, changedSince, whatChanged, nextChanged, pillSays, archivedNow, apart, toggled, diffOf, itemAt } from "./needs.js";
+import { spawnSync } from "node:child_process";
+import { classify, heardOf, alertsOf, unreadOf, matching, tokenOf, urlFor, stamped, changedSince, whatChanged, nextChanged, pillSays, archivedNow, apart, toggled, diffOf, showing, itemAt } from "./needs.js";
 
 function pr(fields) {
   return {
@@ -322,16 +323,32 @@ test("archiving forgets pull requests that left the list or changed since", () =
     { "https://github.com/acme/shop/pull/1": 200, "https://github.com/acme/shop/pull/4": 400 });
 });
 
-test("a pull request pushed after my review opens the commits since that review", () => {
-  const pushed = item({ head: "c2", reviewed: "c1", reasons: ["re-review"] });
-  assert.deepEqual(diffOf(pushed), { url: "https://github.com/acme/shop/pull/7/files/c1..c2", since: true });
-});
-
-test("a re-review asked by a comment alone, a pull request I never reviewed and my own open the whole diff", () => {
-  const whole = { url: "https://github.com/acme/shop/pull/7/files", since: false };
+test("a re-review asked by a comment alone, a pull request I never reviewed and my own read the whole diff", () => {
+  const whole = { since: false, source: ["gh", "pr", "diff", "https://github.com/acme/shop/pull/7"] };
   assert.deepEqual(diffOf(item({ head: "c1", reviewed: "c1", reasons: ["re-review"] })), whole);
   assert.deepEqual(diffOf(item({ head: "c2", reviewed: null, reasons: ["review-requested"] })), whole);
   assert.deepEqual(diffOf(item({ head: "c2", mine: true, reasons: ["ci-failed"] })), whole);
+});
+
+test("the diff is read with gh pr diff, and from the compare of the two commits after a push since my review", () => {
+  const pushed = item({ repo: "acme/shop", head: "c2", reviewed: "c1", reasons: ["re-review"] });
+  assert.deepEqual(diffOf(pushed), { since: true, source: ["gh", "api", "-H", "Accept: application/vnd.github.diff", "repos/acme/shop/compare/c1...c2"] });
+  const asked = item({ repo: "acme/shop", head: "c2", reviewed: null, reasons: ["review-requested"] });
+  assert.deepEqual(diffOf(asked).source, ["gh", "pr", "diff", "https://github.com/acme/shop/pull/7"]);
+});
+
+test("the viewer is given what the source printed", () => {
+  const [cmd, ...args] = showing(["printf", "a 'quoted' $HOME line\\n"], ["cat"]);
+  const r = spawnSync(cmd, args, { input: "", encoding: "utf8" });
+  assert.equal(r.status, 0);
+  assert.equal(r.stdout, "a 'quoted' $HOME line\n");
+});
+
+test("a source that fails never starts the viewer", () => {
+  const [cmd, ...args] = showing(["sh", "-c", "exit 3"], ["sh", "-c", "echo VIEWER"]);
+  const r = spawnSync(cmd, args, { input: "", encoding: "utf8" });
+  assert.equal(r.status, 1);
+  assert.equal(r.stdout.includes("VIEWER"), false);
 });
 
 test("the pull request of a folder is the listed one whose worktree holds it", () => {

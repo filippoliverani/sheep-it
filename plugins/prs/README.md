@@ -1,6 +1,6 @@
 # Pull requests (Herdr plugin)
 
-A popup listing the open GitHub pull requests that are yours or ask something of you, split into "Needs me" and "Waiting on others" and grouped by project. The selected pull request is shown on the right: its checks, reviews, description, review threads, and the comments and review bodies, newest first (a bot's long one as one line). Hidden HTML comments (`<!-- -->`, a pull request template's for instance) are not drawn in the description or in people's comments; everything else in them is shown as written. A look in the background posts a toast when something new needs you, and puts `$pr`, `$pr_state`, `$ci` and `$review` on the sidebar row of each workspace that is on a listed pull request's worktree.
+A popup listing the open GitHub pull requests that are yours or ask something of you, split into "Needs me" and "Waiting on others" and grouped by project. The selected pull request is shown on the right: its checks, reviews, description, review threads, and the comments and review bodies, newest first (a bot's long one as one line). Hidden HTML comments (`<!-- -->`, such as a pull request template's) are not drawn in the description, the comments or the review threads. Everything else a person wrote is shown as written. A look in the background posts a toast when something new needs you, and puts `$pr`, `$pr_state`, `$ci` and `$review` on the sidebar row of each workspace that is on a listed pull request's worktree.
 
 It is the terminal version of the `prs` mod in this repository and uses the mod's own files for loading, sorting, marking and writing, so both show the same list and send the same things. From the popup you can reply to a review thread, resolve it, approve, merge, and hand a pull request to your agent. Colleagues see every one of these. Resolve, approve and merge ask first and send only on `y`.
 
@@ -9,7 +9,7 @@ It is the terminal version of the `prs` mod in this repository and uses the mod'
 - Herdr 0.9.5 or later, on macOS or Linux
 - node 22.15 or later, found the same way as the programs below
 - fzf 0.59 or later
-- `gh` (logged in), `git` and `wt` ([worktrunk](https://worktrunk.dev)) on the PATH Herdr starts plugins with, or in `/opt/homebrew/bin` or `/usr/local/bin`, which the plugin adds (`plugins/lib/node.sh` and `tick.sh`)
+- `gh` (logged in), `git`, `wt` ([worktrunk](https://worktrunk.dev)), and `diffnav` with `delta`, or the viewer `diff` names, on the PATH Herdr starts plugins with, or in `/opt/homebrew/bin` or `/usr/local/bin`, which the plugin adds (`plugins/lib/node.sh` and `tick.sh`)
 
 ## Install
 
@@ -91,12 +91,12 @@ rows = [
 | `A` | approve someone else's pull request, after `y` |
 | `M` | merge your pull request when it is ready, with the project's `merge` method, after `y` |
 | `o` | open the pull request in the browser |
-| `d` | open the diff; on a pull request pushed after your review, only the commits since that review |
+| `d` | show the diff in the viewer `diff` names (default `diffnav`), inside the popup. On a pull request pushed after your review, it shows only what changed since that review. Quitting the viewer returns to the list. When `gh` or the viewer fails, the popup says so and waits for enter |
 | `n` | go to the next pull request that changed since the popup was last opened |
 | `x` | archive the pull request until something changes on it; on an archived one, list it again |
 | `X` | show or hide the archived ones |
 | `y` | copy the command a problem names (`pbcopy`, `wl-copy` or `xclip`) |
-| `z` | expand a bot's reviews and comments, drawn as one line each, in the selected pull request, as plain text: HTML comments and tags dropped, each collapsible section's title kept as a line; again to collapse them |
+| `z` | expand the bot reviews and comments drawn as one line each in the selected pull request. They are shown as plain text, with HTML comments and tags dropped and each collapsible section's title kept as a line. `z` again collapses them |
 | `r` | look again, and load every detail again |
 | `/` | filter: type part of what a row shows; `esc` clears the filter and gives the keys back |
 | `esc` | close |
@@ -148,6 +148,6 @@ With launchd on macOS, save this as `~/Library/LaunchAgents/com.example.sheep-it
 - Herdr drops a toast when no client is attached. A dropped alert is posted again at the next look. Alerts from one look are posted about a second apart, because Herdr shows only the first of several toasts sent within a second.
 - There is no count in a status row and no Dock badge. The counts are in the popup's header.
 - The plugin reports tokens only for pull requests in the repos of `config.js` that have a local checkout. It never reports them for a pull request from a fork, whose branch name says nothing about the local branch.
-- Each GitHub search stops at 30 results without saying so. One look costs about 40 of GitHub's 5000 GraphQL points an hour.
+- Each GitHub search stops at 30 results without saying so. One look costs about 45 of GitHub's 5000 GraphQL points an hour.
 - The `here` action finds only listed pull requests: not a merged one, not one that asks nothing of you and is not yours, not one from a fork, and not one in a repo with no `checkout` in `config.js`.
 - Code is coloured for Ruby, JavaScript and TypeScript, Python, YAML, JSON, shell, HCL and SQL, one line at a time, as in the mod.

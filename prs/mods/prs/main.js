@@ -14,7 +14,7 @@ import { Qa } from "./qa-view.js";
 import { Checks } from "./checks-view.js";
 import { failedOf, MARKS } from "./checks.js";
 import { load, detail, reply, resolve, approve, merge, worktreeFor, spaceAt, treesOf, SOURCES, DEMO, DEMO_DETAIL, DEMO_ARCHIVED } from "./data.js";
-import { ageOf, alertsOf, unreadOf, matching, tokenOf, urlFor, stamped, changedSince, whatChanged, nextChanged, pillSays, archivedNow, apart, toggled, diffOf, itemAt } from "./needs.js";
+import { ageOf, alertsOf, unreadOf, matching, tokenOf, urlFor, stamped, changedSince, whatChanged, nextChanged, pillSays, archivedNow, apart, toggled, diffOf, showing, itemAt } from "./needs.js";
 import { afterRefresh, checksShown, carried, due, stampOf, commentsHeading, commentIds, saidOf, folds, foldLabel, toggledAll } from "./details.js";
 import { problemsOf, loudest, waitOf } from "./problems.js";
 import { langOf, langNamed, tokens, hunkRows, segments } from "./code.js";
@@ -736,6 +736,14 @@ export default class Prs extends View {
     });
   }
 
+  // No `space`, so the tab opens in the shown one: a diff needs no checkout.
+  diff(item) {
+    if (!item) return;
+    if (this.demo) return (this.note = "Demo rows open no diff");
+    run("tab.new", { name: `#${item.number} diff`, argv: showing(diffOf(item).source, config.diff) });
+    this.done();
+  }
+
   want(row, cx) {
     if (!row || this.demo || !due(this.details[row.id], row.item) || this.asked === row.id) return;
     this.asked = row.id;
@@ -911,7 +919,7 @@ export default class Prs extends View {
     else if (k === "u") { if (!item) return; cx.write_to_clipboard(item.url); this.note = `Copied ${item.url}`; }
     else if (k === "enter") this.go(item, cx);
     else if (k === "a") this.handoff(item, cx);
-    else if (k === "d") { if (item) cx.open_url(diffOf(item).url); }
+    else if (k === "d") this.diff(item);
     else if (shifted(e, "r")) this.agent(item, cx);
     else if (shifted(e, "f")) { if (canAddress(item, this.addressEntryOf(item?.url)) && (this.demo || checkoutOf(item))) this.address(item, cx); }
     else if (shifted(e, "q")) { if (item && (this.demo || checkoutOf(item))) this.qa(item, cx); }

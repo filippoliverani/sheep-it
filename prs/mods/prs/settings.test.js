@@ -178,6 +178,15 @@ test("qa readOnly true without a command of your own keeps the preset's command 
   assert.equal(config.qa.readOnly, true);
 });
 
+test("a diff that is not a list of words is refused, a list replaces the default", async () => {
+  assert.equal(typeof await configure(() => Promise.resolve({ default: { diff: "delta" } })), "string");
+  assert.equal(typeof await configure(() => Promise.resolve({ default: { diff: [] } })), "string");
+  assert.equal(await configure(() => Promise.resolve({ default: { diff: ["delta", "--paging=always"] } })), null);
+  assert.deepEqual(config.diff, ["delta", "--paging=always"]);
+  await configure(() => Promise.resolve({ default: {} }));
+  assert.deepEqual(config.diff, ["diffnav"]);
+});
+
 test("a repo is found in config.js whatever the case of its owner and name", () => {
   const projects = [{ name: "Acme", owner: "Acme", merge: "squash", repos: { Shop: "/src/shop", notes: null } }];
   assert.deepEqual(listingOf("acme/SHOP", projects), { project: projects[0], checkout: "/src/shop" });

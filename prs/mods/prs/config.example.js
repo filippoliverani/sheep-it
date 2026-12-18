@@ -75,6 +75,10 @@ export default {
   // ⏎ on a finding opens its file in this editor, in the PR's worktree. `{path}` is absolute.
   // Leave it out (null) and ⏎ says how to set it.
   editor: ["zed", "{path}:{line}"],
-  // How often the status-row copy looks again (one look costs about 40 of 5000 GitHub points an hour).
+  // d shows the pull request's diff in this viewer, in a terminal tab. The diff arrives on stdin (`gh pr diff`,
+  // or only what was pushed since your review). `diffnav` needs `delta`. Others that work:
+  // ["delta", "--paging=always"], ["hunk", "patch", "-"], ["tuicr", "--stdin"].
+  diff: ["diffnav"],
+  // How often the status-row copy looks again (one look costs about 45 of 5000 GitHub points an hour).
   refreshMs: 300000,
 };

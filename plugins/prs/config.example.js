@@ -21,6 +21,10 @@ export default {
     comments: "/fixup address the unresolved review comments on {url}",
     ci: "/fixup CI fails on {url}: find the failing job and fix it",
   },
-  // While looks keep failing, they are spaced from this up to 30 minutes (one look costs about 40 of 5000 GitHub points an hour).
+  // d shows the pull request's diff in this viewer, inside the popup. The diff arrives on stdin (`gh pr diff`,
+  // or only what was pushed since your review). `diffnav` needs `delta`. Others that work:
+  // ["delta", "--paging=always"], ["hunk", "patch", "-"], ["tuicr", "--stdin"].
+  diff: ["diffnav"],
+  // While looks keep failing, they are spaced from this up to 30 minutes (one look costs about 45 of 5000 GitHub points an hour).
   refreshMs: 300000,
 };
