@@ -1,0 +1,6 @@
+{
+  "name": "sheep-it",
+  "compatibility_date": "2026-12-18",
+  "assets": { "directory": "./dist" },
+  "send_metrics": false
+}
