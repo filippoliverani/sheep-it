@@ -2,6 +2,8 @@
 
 <img src="logo.png" alt="A sheep waving a flag that says Sheep it!" width="220">
 
+[sheep-it.filippoliverani.com](https://sheep-it.filippoliverani.com)
+
 Sheep-it is a set of [Herdr](https://herdr.dev) mods to go from a ticket to a merged pull request without leaving the app. Tickets from Jira or Linear, GitHub pull requests with their review threads, and worktrees, each one key away from an agent working on it. Your agents' plan limits are one key away too, so you know how much is left before you start one.
 
 ## What's inside
