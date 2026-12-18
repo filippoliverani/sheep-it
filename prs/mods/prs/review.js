@@ -195,6 +195,25 @@ export function startOf(name, { entry, ok = {}, redo = 0, number, now, readOnly,
   return { go: true };
 }
 
+// Moves a reused worktree to `head` when that loses nothing. Null when it is there now, else why it was left alone.
+export async function catchUp(git, { head, beside }) {
+  if (beside) return "another run is in it";
+  const said = async (args) => { const r = await git(args); return r?.code === 0 ? r.stdout.trim() : null; };
+  const branch = await said(["symbolic-ref", "-q", "--short", "HEAD"]);
+  if (!branch) return "it has no branch checked out";
+  if ((await said(["status", "--porcelain"])) !== "") return "it has uncommitted changes";
+  const remote = await said(["config", `branch.${branch}.remote`]);
+  const merge = await said(["config", `branch.${branch}.merge`]);
+  if (!remote || !merge) return "its branch has no upstream";
+  const ahead = await said(["rev-list", "--count", "@{upstream}..HEAD"]);   // before the fetch
+  if ((await said(["fetch", remote, merge])) === null) return "the fetch failed";
+  const fits = (await git(["merge-base", "--is-ancestor", "HEAD", head]))?.code;   // 0 behind it, 1 diverged, else unknown commit
+  if (fits !== 0 && fits !== 1) return "the fetch did not bring that commit";
+  if (fits === 1 && ahead !== "0") return "it has commits that were not pushed";
+  await git(fits === 0 ? ["merge", "--ff-only", head] : ["reset", "--keep", head]);
+  return (await said(["rev-parse", "HEAD"])) === head ? null : "git could not move it";
+}
+
 // Ready reviews whose dialog has not been opened since they finished: they count on the Dock badge.
 export function readyUnseen(reviews, drafts) {
   return Object.entries(reviews ?? {}).filter(([url, r]) => r.status === "ready" && r.finished > (drafts?.[url]?.opened ?? 0)).length;

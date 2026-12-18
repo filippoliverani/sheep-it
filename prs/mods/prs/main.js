@@ -2,8 +2,8 @@ import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle, TextView, TextareaState, Textarea, InputState, Input } from "gpui-base";
 import { theme, settings, nextCommand, props, shared, setShared, closeOverlay, openOverlay, notify, setBadge, run, spaces, panes, checking, window, appHome, home, readTextFile } from "herdr";
 import { config, configure, listingOf } from "./settings.js";
-import { fill, fitsRead, resultOf, statusOf, opens, readyUnseen, startOf, STARTS, DEMO_REVIEWS } from "./review.js";
-import { pullOf, launch, runFiles, alive, stop, headOf, addressInput, worktreeState } from "./runs.js";
+import { fill, fitsRead, resultOf, statusOf, opens, readyUnseen, startOf, catchUp, STARTS, DEMO_REVIEWS } from "./review.js";
+import { pullOf, launch, runFiles, alive, stop, headOf, gitIn, addressInput, worktreeState } from "./runs.js";
 import { commentsOf, triageOf, fixOf, blockedOf, runningBeside, addressStatusOf, addressOpens, canAddress, DEMO_ADDRESS } from "./address.js";
 import { prefillOf } from "./answers.js";
 import { cliOf } from "./agents.js";
@@ -535,12 +535,17 @@ export default class Prs extends View {
     });
   }
 
-  // Launches an agent review, unless the worktree is not at the pull request's head and that was not confirmed.
+  // Launches an agent review, first moving a reused worktree to the head when `catchUp` can; otherwise it asks.
   async launchReview({ item, worktree, head, patch, ok, ask }) {
     const at = await headOf(worktree);
     if (at !== head && !ok["review-tree"]) {
-      ask("review-tree", `The worktree is at ${String(at).slice(0, 7)}, the pull request at ${head.slice(0, 7)}`);
-      return false;
+      const beside = this.runningEntries().some((r) => r?.status === "running" && r.worktree === worktree);
+      const left = await catchUp(gitIn(worktree), { head, beside });
+      if (left) {
+        ask("review-tree", `The worktree is at ${String(at).slice(0, 7)}, the pull request at ${head.slice(0, 7)}: ${left}`);
+        return false;
+      }
+      notify({ title: `Moved the worktree to ${head.slice(0, 7)}`, level: "info" });
     }
     await this.launchRun(KINDS.review, item, worktree, head, { "diff.patch": patch });
     return true;

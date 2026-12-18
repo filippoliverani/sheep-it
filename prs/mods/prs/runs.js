@@ -51,6 +51,8 @@ export async function headOf(path) {
   return r?.code === 0 ? r.stdout.trim() : null;
 }
 
+export const gitIn = (path) => (args) => exec("git", args, { cwd: path, timeout: 60000 }).catch(() => null);
+
 // A real write: one review on GitHub. `exec` has no stdin, so the payload goes through a file in the run's folder.
 export async function postReview(repo, number, payload, dir) {
   const file = `${dir}/review-${Date.now()}.json`;

@@ -1,10 +1,10 @@
-import test from "node:test";
+import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync, readFileSync, existsSync } from "node:fs";
+import { mkdtempSync, writeFileSync, readFileSync, existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fill, launchOf, probeOf, isRun, stopOf, fitsRead, statusOf, opens, nearOf, readyUnseen, resultOf, answerOf, startOf, DEMO_REVIEW } from "./review.js";
+import { fill, launchOf, probeOf, isRun, stopOf, fitsRead, statusOf, opens, nearOf, readyUnseen, resultOf, answerOf, startOf, catchUp, DEMO_REVIEW } from "./review.js";
 
 const MIN = 60000;
 
@@ -314,4 +314,78 @@ test("a QA re-run with added steps asks first", () => {
 
 test("a running QA run asks to stop", () => {
   assert.deepEqual(startOf("qa", { ...CLEAR, entry: { status: "running", kind: "qa", started: NOW - 240_000 } }), { ask: "qa-stop", say: "Running QA on #12 · 4m. Stop it?" });
+});
+
+const roots = [];
+after(() => roots.forEach((root) => rmSync(root, { recursive: true, force: true })));
+
+// An origin, an author pushing `feat`, and `me`: a clone on `feat` tracking it, like a pull request's worktree.
+function trio() {
+  const root = mkdtempSync(join(tmpdir(), "prs-catchup-"));
+  roots.push(root);
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "A", GIT_AUTHOR_EMAIL: "a@example.com", GIT_COMMITTER_NAME: "A", GIT_COMMITTER_EMAIL: "a@example.com" };
+  const run = (cwd, ...args) => execFileSync("git", args, { cwd, env, encoding: "utf8", stdio: "pipe" }).trim();
+  const [origin, author, me] = ["origin.git", "author", "me"].map((name) => join(root, name));
+  run(root, "init", "-q", "--bare", "-b", "main", origin);
+  run(root, "clone", "-q", origin, author);
+  run(author, "commit", "-q", "--allow-empty", "-m", "start");
+  run(author, "push", "-q", "origin", "HEAD:main");
+  run(author, "checkout", "-q", "-b", "feat");
+  writeFileSync(join(author, "a.txt"), "one\n");
+  run(author, "add", "a.txt");
+  run(author, "commit", "-q", "-m", "one");
+  run(author, "push", "-q", "-u", "origin", "feat");
+  run(root, "clone", "-q", "-b", "feat", origin, me);
+  const push = (text, ...flags) => {
+    writeFileSync(join(author, "a.txt"), text);
+    run(author, "commit", "-q", "-a", ...flags, "-m", text.trim());
+    run(author, "push", "-q", "--force", "origin", "feat");
+    return run(author, "rev-parse", "HEAD");
+  };
+  const git = async (args) => {
+    const r = spawnSync("git", args, { cwd: me, env, encoding: "utf8" });
+    return { code: r.status, stdout: r.stdout };
+  };
+  return { me, run, push, git, headOf: () => run(me, "rev-parse", "HEAD") };
+}
+
+test("a clean worktree behind the pull request is fast-forwarded to its head", async () => {
+  const { push, git, headOf } = trio();
+  const head = push("two\n");
+  assert.equal(await catchUp(git, { head, beside: false }), null);
+  assert.equal(headOf(), head);
+});
+
+test("after a force-push a clean worktree with nothing unpushed is moved to the new head", async () => {
+  const { push, git, headOf } = trio();
+  const head = push("one, amended\n", "--amend");
+  assert.equal(await catchUp(git, { head, beside: false }), null);
+  assert.equal(headOf(), head);
+});
+
+test("a worktree with an untracked file is left where it is", async () => {
+  const { me, push, git, headOf } = trio();
+  const was = headOf();
+  const head = push("two\n");
+  writeFileSync(join(me, "notes.txt"), "mine\n");
+  assert.equal(await catchUp(git, { head, beside: false }), "it has uncommitted changes");
+  assert.equal(headOf(), was);
+  assert.equal(readFileSync(join(me, "notes.txt"), "utf8"), "mine\n");
+});
+
+test("a worktree with a commit that was never pushed is left where it is after a force-push", async () => {
+  const { me, run, push, git, headOf } = trio();
+  run(me, "commit", "-q", "--allow-empty", "-m", "mine");
+  const mine = headOf();
+  const head = push("one, amended\n", "--amend");
+  assert.equal(await catchUp(git, { head, beside: false }), "it has commits that were not pushed");
+  assert.equal(headOf(), mine);
+});
+
+test("a worktree another run is in is left where it is", async () => {
+  const { push, git, headOf } = trio();
+  const was = headOf();
+  const head = push("two\n");
+  assert.equal(await catchUp(git, { head, beside: true }), "another run is in it");
+  assert.equal(headOf(), was);
 });
