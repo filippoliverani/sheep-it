@@ -12,6 +12,7 @@ import { config } from "../../prs/mods/prs/settings.js";
 import { detail, worktreeFor, reply, resolve, approve, merge, SOURCES } from "../../prs/mods/prs/data.js";
 import { apart, archivedNow, toggled, nextChanged, diffOf, tokenOf } from "../../prs/mods/prs/needs.js";
 import { problemsOf } from "../../prs/mods/prs/problems.js";
+import { folds, foldLabel } from "../../prs/mods/prs/details.js";
 import { checkoutOf, itemsOn, treesOf, hereOf } from "./look.mjs";
 import { listRows, header, detailText, threadRows, threadText, threadsHeader } from "./render.mjs";
 import { run, canApprove, canMerge, handoffOf } from "./act.mjs";
@@ -23,7 +24,7 @@ const LOOK = fileURLToPath(new URL("./look.mjs", import.meta.url));
 
 // Every other letter and digit is bound too: it would otherwise be typed into the disabled query. `/` gives them to the filter.
 const ZONED = ["x", "l", "right", "h", "left", "c", "a", "A", "M"];
-const ACTIONS = ["j", "k", "o", "d", "n", "X", "y", "r", "/", ...ZONED];
+const ACTIONS = ["j", "k", "o", "d", "n", "X", "y", "z", "r", "/", ...ZONED];
 const LETTERS = [..."abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"].filter((c) => !ACTIONS.includes(c));
 const KEYS = [...ACTIONS, ...LETTERS].join(",");
 const PREVIEW_SHARE = 0.6;
@@ -74,7 +75,7 @@ function listKeys(item, d, data, archived, v) {
   const handoff = repo && handoffOf(item);
   const threads = !d || d.error || d.threads?.length > 0;
   return [
-    repo ? "⏎ worktree" : "⏎ browser", threads && "l threads", "o browser", diffOf(item).since ? "d diff since my review" : "d diff", "n next changed",
+    repo ? "⏎ worktree" : "⏎ browser", threads && "l threads", d?.comments?.some(folds) && `z ${foldLabel(v.expanded === item.url)}`, "o browser", diffOf(item).since ? "d diff since my review" : "d diff", "n next changed",
     archivedNow(item, archived) ? "x list again" : "x archive", fold, problemsOf(data?.errors ?? [], "r", SOURCES).some((p) => p.command) && "y copy command",
     handoff && `a ${handoff[1]} with ${config.agent[0]}`, canApprove(item) && "A approve", canMerge(item, methodOf(item)) && "M merge",
     "r refresh", "/ filter", "esc close",
@@ -152,7 +153,7 @@ export async function preview(kind, id) {
   const item = items.find((i) => i.url === id);
   if (!item) return "";
   const d = await detailOf(item);
-  return detailText(item, d, width - 1, { since: v.since, archived: archivedNow(item, archived) });
+  return detailText(item, d, width - 1, { since: v.since, archived: archivedNow(item, archived), expanded: v.expanded === item.url });
 }
 
 function browse(url) {
@@ -293,7 +294,9 @@ export async function act(verb, url) {
   else if (verb === "diff" && item) await browse(diffOf(item).url);
   else if (verb === "archive" && item) await state.write("archived", toggled(archived, items, item.url, Date.now()));
   else if (verb === "fold") await state.write("view", { ...v, showArchived: !v.showArchived });
-  else if (verb === "copy") {
+  else if (verb === "expand" && item) {
+    if ((await cached(item))?.comments?.some(folds)) await state.write("view", { ...v, expanded: v.expanded === item.url ? null : item.url });
+  } else if (verb === "copy") {
     const p = problemsOf(data?.errors ?? [], "r", SOURCES).find((p) => p.command);
     if (p) copy(p.command);
   } else if (verb === "next" && !v.zone) {
@@ -332,6 +335,7 @@ function fzfArgs(head) {
       ...ZONED.map(keyed),
       `X:execute-silent(${cli("act", "fold")})+reload(${cli("rows")})`,
       `y:execute-silent(${cli("act", "copy")})`,
+      `z:execute-silent(${cli("act", "expand", "{2}")})+refresh-preview+transform-header(${cli("header", "{1}", "{2}")})`,
       `r:reload-sync(${cli("refresh")})`,
       ...LETTERS.map((c) => `${c}:ignore`),
     ].join(","),

@@ -1,6 +1,6 @@
 # Pull requests (Herdr plugin)
 
-A popup listing the open GitHub pull requests that are yours or ask something of you, split into "Needs me" and "Waiting on others" and grouped by project. The selected pull request is shown on the right: its checks, reviews, description, review threads and comments. A look in the background posts a toast when something new needs you, and puts `$pr`, `$pr_state`, `$ci` and `$review` on the sidebar row of each workspace that is on a listed pull request's worktree.
+A popup listing the open GitHub pull requests that are yours or ask something of you, split into "Needs me" and "Waiting on others" and grouped by project. The selected pull request is shown on the right: its checks, reviews, description, review threads, and the comments and review bodies, newest first (a bot's long one as one line). A look in the background posts a toast when something new needs you, and puts `$pr`, `$pr_state`, `$ci` and `$review` on the sidebar row of each workspace that is on a listed pull request's worktree.
 
 It is the terminal version of the `prs` mod in this repository and uses the mod's own files for loading, sorting, marking and writing, so both show the same list and send the same things. From the popup you can reply to a review thread, resolve it, approve, merge, and hand a pull request to your agent. Colleagues see every one of these. Resolve, approve and merge ask first and send only on `y`.
 
@@ -96,6 +96,7 @@ rows = [
 | `x` | archive the pull request until something changes on it; on an archived one, list it again |
 | `X` | show or hide the archived ones |
 | `y` | copy the command a problem names (`pbcopy`, `wl-copy` or `xclip`) |
+| `z` | expand a bot's reviews and comments, drawn as one line each, in the selected pull request, as plain text: HTML comments and tags dropped, each collapsible section's title kept as a line; again to collapse them |
 | `r` | look again, and load every detail again |
 | `/` | filter: type part of what a row shows; `esc` clears the filter and gives the keys back |
 | `esc` | close |

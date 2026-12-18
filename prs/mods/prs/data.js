@@ -2,7 +2,7 @@ import { exec } from "herdr";
 import { config, listingOf } from "./settings.js";
 import { classify, heardOf } from "./needs.js";
 import { treeIn } from "./trees.js";
-import { newestFirst, deploymentOf } from "./details.js";
+import { conversation, deploymentOf } from "./details.js";
 import { checkOf, jobOf, logOf } from "./checks.js";
 
 export const SOURCES = { gh: { who: "GitHub", command: "gh auth login" } };
@@ -21,7 +21,8 @@ const fields = (body) => `number title url isDraft headRefName headRefOid isCros
   viewerLatestReview{state submittedAt commit{oid}}
   commits(last:1){nodes{commit{statusCheckRollup{state}}}}
   reviewThreads(first:30){nodes{isResolved isOutdated comments(last:1){nodes{author{login} createdAt${body}}}}}
-  comments(last:10){nodes{author{login} createdAt${body}}}`;
+  comments(last:10){nodes{author{login} createdAt${body}}}
+  reviews(last:30){nodes{author{login} submittedAt body}}`;
 
 const search = (alias, qualifier, body = "") =>
   `${alias}: search(query:"is:pr is:open archived:false ${qualifier} ${repos()}", type:ISSUE, first:30){nodes{...on PullRequest{${fields(body)}}}}`;
@@ -51,6 +52,7 @@ function normalize(n, me) {
       return { resolved: t.isResolved, outdated: t.isOutdated, last: last ? comment(last) : null };
     }),
     comments: (n.comments?.nodes ?? []).map(comment),
+    reviews: (n.reviews?.nodes ?? []).filter((r) => r.submittedAt && r.body?.trim()).map((r) => ({ author: r.author?.login ?? "", at: r.submittedAt, body: r.body })),
   };
 }
 
@@ -84,11 +86,14 @@ export async function load(prev) {
 
 const DETAIL = `query($url:URI!){resource(url:$url){...on PullRequest{
   id body additions deletions changedFiles baseRefName
-  comments(last:30){totalCount nodes{author{login} createdAt body}}
+  comments(last:30){totalCount nodes{author{login __typename} createdAt body}}
   latestReviews(first:20){nodes{author{login} state}}
+  reviews(last:100){nodes{author{login __typename} state submittedAt body}}
   commits(last:1){nodes{commit{statusCheckRollup{contexts(first:50){nodes{__typename ...on CheckRun{name status conclusion databaseId detailsUrl checkSuite{app{slug}}} ...on StatusContext{context state targetUrl}}}} deployments(last:10){nodes{environment state createdAt latestStatus{state environmentUrl}}}}}}
   reviewThreads(first:100){nodes{id isResolved isOutdated path line viewerCanReply viewerCanResolve opening:comments(first:1){nodes{diffHunk}} comments(first:50){nodes{author{login} createdAt body}}}}
 }}}`;
+
+const isBot = (author) => author?.__typename === "Bot";
 
 export async function detail(url) {
   const p = JSON.parse(await out("gh", ["api", "graphql", "-f", `query=${DETAIL}`, "-f", `url=${url}`])).data?.resource;
@@ -107,8 +112,11 @@ export async function detail(url) {
     checks: (head?.statusCheckRollup?.contexts?.nodes ?? []).map(checkOf).sort((a, b) => rank[a.state] - rank[b.state]),
     deployment: deploymentOf(head?.deployments?.nodes),
     reviews: (p.latestReviews?.nodes ?? []).map((r) => ({ who: r.author?.login ?? "?", state: r.state })),
-    comments: newestFirst((p.comments?.nodes ?? []).map(comment)),
-    commentsTotal: p.comments?.totalCount,
+    ...conversation({
+      comments: (p.comments?.nodes ?? []).map((c) => ({ ...comment(c), bot: isBot(c.author) })),
+      commentsTotal: p.comments?.totalCount,
+      reviews: (p.reviews?.nodes ?? []).map((r) => ({ author: r.author?.login ?? "", at: r.submittedAt, body: r.body ?? "", state: r.state, bot: isBot(r.author) })),
+    }),
     threads: [...threads.filter((t) => !t.resolved && !t.outdated), ...threads.filter((t) => t.resolved || t.outdated)],
   };
 }
@@ -220,8 +228,13 @@ export const DEMO_DETAIL = {
   ],
   deployment: { environment: "review-app", url: "https://example.com/preview" },
   reviews: [{ who: "alice", state: "CHANGES_REQUESTED" }],
-  comments: [{ author: "bob", at: "2026-12-01T11:00:00Z", body: "Green on my side." }, { author: "alice", at: "2026-12-01T09:00:00Z", body: "Looks close." }],
-  commentsTotal: 2,
+  ...conversation({
+    comments: [{ author: "bob", at: "2026-12-01T11:00:00Z", body: "Green on my side.", bot: false }, { author: "alice", at: "2026-12-01T09:00:00Z", body: "Looks close.", bot: false }],
+    reviews: [
+      { author: "alice", at: "2026-12-01T10:30:00Z", state: "CHANGES_REQUESTED", bot: false, body: "The refund path needs a test before this merges." },
+      { author: "review-bot", at: "2026-12-01T09:30:00Z", state: "COMMENTED", bot: true, body: "<!-- generated:v1 -->\n> [!NOTE]\n> **2 actionable comments inline**\n\n<details>\n<summary>Prompt for agents</summary>\n\nIn `app/models/order.rb`, cover the refund path with a spec.\n</details>\n\n<sub>Comment `@review-bot help` to list the commands.</sub>" },
+    ],
+  }),
   threads: [
     { id: "t1", resolved: false, outdated: false, path: "app/models/order.rb", line: 42, canReply: true, canResolve: true,
       hunk: "@@ -38,6 +38,7 @@ class Order\n   # Paid and not refunded.\n   def settled?\n-    Order.where(id: id, state: \"paid\").first\n+    order = Order.where(id: id, state: :paid).first\n+    order.present? && refunds.sum(:amount) < 100",

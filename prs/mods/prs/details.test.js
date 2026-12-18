@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { afterRefresh, checksShown, stampOf, carried, due, newestFirst, commentsHeading, commentIds, deploymentOf, web } from "./details.js";
+import { afterRefresh, checksShown, stampOf, carried, due, newestFirst, commentsHeading, commentIds, deploymentOf, web, conversation, saidOf, folds, foldLabel, toggledAll, readable } from "./details.js";
 
 test("a forced refresh drops a failed and a fetched detail, and keeps one still loading", () => {
   const details = {
@@ -155,4 +155,130 @@ test("two comments by one author in the same second get distinct ids, and the ot
   ]);
   assert.deepEqual(ids, ["2026-12-01T11:00:00Z-bot", "2026-12-01T11:00:00Z-bot#2", "2026-12-01T09:00:00Z-alice"]);
   assert.deepEqual(commentIds(undefined), []);
+});
+
+test("a review's body is listed among the conversation comments, newest first, with its verdict", () => {
+  const alice = { author: "alice", at: "2026-12-01T09:00:00Z", body: "Nine.", bot: false };
+  const bob = { author: "bob", at: "2026-12-01T11:00:00Z", body: "Eleven.", bot: false };
+  const carol = { author: "carol", at: "2026-12-01T10:00:00Z", body: "Thanks for these improvements.", state: "APPROVED", bot: false };
+  assert.deepEqual(conversation({ comments: [alice, bob], commentsTotal: 2, reviews: [carol] }), {
+    comments: [
+      { author: "bob", at: "2026-12-01T11:00:00Z", body: "Eleven.", bot: false },
+      { author: "carol", at: "2026-12-01T10:00:00Z", body: "Thanks for these improvements.", state: "APPROVED", bot: false },
+      { author: "alice", at: "2026-12-01T09:00:00Z", body: "Nine.", bot: false },
+    ],
+    commentsTotal: 3,
+  });
+});
+
+test("a thread reply's empty review and my unsent review are not listed", () => {
+  const alice = { author: "alice", at: "2026-12-01T09:00:00Z", body: "Nine.", bot: false };
+  const reviews = [
+    { author: "bob", at: "2026-12-01T10:00:00Z", body: "", state: "COMMENTED", bot: false },
+    { author: "bob", at: "2026-12-01T10:05:00Z", body: "  \n", state: "COMMENTED", bot: false },
+    { author: "me", at: null, body: "Draft.", state: "PENDING", bot: false },
+  ];
+  assert.deepEqual(conversation({ comments: [alice], commentsTotal: 1, reviews }), {
+    comments: [{ author: "alice", at: "2026-12-01T09:00:00Z", body: "Nine.", bot: false }],
+    commentsTotal: 1,
+  });
+});
+
+test("a bot's long review keeps its body and gets its first readable line and its line count", () => {
+  const review = (at, body) => ({ author: "review-bot", at, body, state: "COMMENTED", bot: true });
+  const heading = "<!-- generated:v1 -->\n<!-- layout:v1 -->\n## Actionable comments\n<details>\n<summary>Prompt</summary>\n\nLong text.\n</details>\n\n---";
+  const bold = "<!-- generated:v1 -->\n**2 actionable comments inline** · <sub><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://example.com/a.svg\"></picture></sub>\n<details>\n<summary>More</summary>\nx\n</details>";
+  const markup = "<!-- generated:v1 -->\n<details>\n<summary>All</summary>\nx\n</details>";
+  const short = "Deployed.\n\nhttps://example.com/preview";
+  const { comments } = conversation({ reviews: [
+    review("2026-12-01T04:00:00Z", heading), review("2026-12-01T03:00:00Z", bold), review("2026-12-01T02:00:00Z", markup), review("2026-12-01T01:00:00Z", short),
+  ] });
+  assert.equal(comments[0].gist, "Actionable comments");
+  assert.equal(comments[0].lines, 10);
+  assert.equal(comments[0].body, heading);
+  assert.equal(comments[1].gist, "2 actionable comments inline");
+  assert.equal(comments[1].lines, 6);
+  assert.equal(comments[1].body, bold);
+  assert.equal(comments[2].gist, "x");
+  assert.equal(comments[2].lines, 5);
+  assert.equal(comments[2].body, markup);
+  assert.equal("gist" in comments[3], false);
+  assert.equal("lines" in comments[3], false);
+  assert.equal(comments[3].body, short);
+});
+
+test("a bot's markup reads as plain text, with each section's title on its own line", () => {
+  const body = "<!-- generated:v1 -->\n\n<a href=\"https://example.com/stack\"><img src=\"https://example.com/badge.svg\"></a>\n\n> [!NOTE]\n> ## Reviews paused\n\n<details>\n<summary>&nbsp;&nbsp;<sub><picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://example.com/a.svg\"></picture></sub> Prompt for agents</summary><blockquote>\n\nReturn `Array<String>` when a &lt; b &amp;&amp; c, see <https://example.com/docs>.<br>Then stop.\n\n</blockquote></details>";
+  assert.equal(readable(body), "> [!NOTE]\n> ## Reviews paused\n\n   Prompt for agents\n\nReturn `Array<String>` when a < b && c, see <https://example.com/docs>. Then stop.");
+  assert.equal(readable(null), "");
+});
+
+const gistOfBot = (body) => conversation({ comments: [{ author: "review-bot", at: "2026-12-01T09:00:00Z", bot: true, body }], commentsTotal: 1 }).comments[0].gist;
+
+test("a folded bot entry skips an alert marker and reads the block's first line", () => {
+  assert.equal(gistOfBot("\n\n> [!CAUTION]\n> Some comments are outside the diff.\n>\n> <details>\n> <summary>Outside diff range comments (3)</summary>\n> x\n> </details>"), "Some comments are outside the diff.");
+  assert.equal(gistOfBot("<!-- generated:v1 -->\n\n> [!IMPORTANT]\n> ## Review skipped\n>\n> Bot user detected.\n> To trigger a single review, invoke the `@review-bot review` command."), "Review skipped");
+});
+
+test("a folded bot entry skips a help tip and reads the first sentence inside the section", () => {
+  assert.equal(gistOfBot("<details>\n<summary>Walkthrough</summary>\n\n## Walkthrough\n\nThe change enforces one purchase per unit.\n\n</details>\n\n---\n\n<sub>Comment `@review-bot help` to get the list of available commands.</sub>"), "The change enforces one purchase per unit.");
+});
+
+test("a folded bot entry with only a section title reads that title", () => {
+  assert.equal(gistOfBot("<!-- generated:v1 -->\n<details>\n<summary>All</summary>\n\n</details>\n\n"), "All");
+  assert.equal(gistOfBot("<!-- a -->\n<!-- b -->\n<!-- c -->\n<!-- d -->"), "");
+});
+
+test("a bot's long conversation comment folds as its review does, and a person's never does", () => {
+  const table = "## Coverage\n\n| file | lines |\n| --- | --- |\n| a.rb | 91% |";
+  const bot = { author: "deploy-bot", at: "2026-12-01T11:00:00Z", bot: true, body: table };
+  const alice = { author: "alice", at: "2026-12-01T10:00:00Z", bot: false, body: table };
+  const { comments } = conversation({ comments: [bot, alice], commentsTotal: 2 });
+  assert.deepEqual(comments, [
+    { author: "deploy-bot", at: "2026-12-01T11:00:00Z", bot: true, body: table, gist: "Coverage", lines: 5 },
+    { author: "alice", at: "2026-12-01T10:00:00Z", bot: false, body: table },
+  ]);
+});
+
+test("when only the newest comments were read, older review bodies are left out and still counted", () => {
+  const comments = [
+    { author: "alice", at: "2026-12-01T10:00:00Z", body: "Ten.", bot: false },
+    { author: "bob", at: "2026-12-01T11:00:00Z", body: "Eleven.", bot: false },
+  ];
+  const reviews = [
+    { author: "carol", at: "2026-12-01T08:00:00Z", body: "Eight.", state: "COMMENTED", bot: false },
+    { author: "carol", at: "2026-12-01T10:30:00Z", body: "Half past ten.", state: "APPROVED", bot: false },
+  ];
+  const cut = conversation({ comments, commentsTotal: 47, reviews });
+  assert.deepEqual(cut.comments.map((c) => c.at), ["2026-12-01T11:00:00Z", "2026-12-01T10:30:00Z", "2026-12-01T10:00:00Z"]);
+  assert.equal(cut.commentsTotal, 49);
+  const whole = conversation({ comments, commentsTotal: 2, reviews });
+  assert.deepEqual(whole.comments.map((c) => c.at), ["2026-12-01T11:00:00Z", "2026-12-01T10:30:00Z", "2026-12-01T10:00:00Z", "2026-12-01T08:00:00Z"]);
+  assert.equal(whole.commentsTotal, 4);
+});
+
+test("a comment's line says what its author did", () => {
+  assert.equal(saidOf({}), "commented");
+  assert.equal(saidOf({ state: "APPROVED" }), "approved");
+  assert.equal(saidOf({ state: "CHANGES_REQUESTED" }), "requested changes");
+  assert.equal(saidOf({ state: "COMMENTED" }), "reviewed");
+  assert.equal(saidOf({ state: "DISMISSED" }), "reviewed, since dismissed");
+});
+
+test("an entry folds when it has a gist, an empty one too", () => {
+  assert.equal(folds({ gist: "" }), true);
+  assert.equal(folds({ gist: "x" }), true);
+  assert.equal(folds({ body: "x" }), false);
+  assert.equal(folds(undefined), false);
+});
+
+test("the key opens every folded entry, and closes them all once all are open", () => {
+  const given = new Set(["a"]);
+  assert.deepEqual(toggledAll(new Set(), ["a", "b"]), new Set(["a", "b"]));
+  assert.deepEqual(toggledAll(given, ["a", "b"]), new Set(["a", "b"]));
+  assert.deepEqual(toggledAll(new Set(["a", "b", "c"]), ["a", "b"]), new Set(["c"]));
+  assert.deepEqual(toggledAll(given, []), new Set(["a"]));
+  assert.deepEqual(given, new Set(["a"]));
+  assert.equal(foldLabel(false), "expand bot comments");
+  assert.equal(foldLabel(true), "collapse bot comments");
 });

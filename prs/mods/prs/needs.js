@@ -13,7 +13,7 @@ function mentioned(pr, me) {
   const name = new RegExp(`@${me.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w-])`, "i");
   const last = said(pr).filter((c) => c.author === me).map((c) => c.at).concat(pr.myReview?.at ?? "")
     .reduce((a, b) => (b > a ? b : a), "");
-  return said(pr).some((c) => c.author !== me && c.at > last && name.test(c.body ?? ""));
+  return [...said(pr), ...pr.reviews].some((c) => c.author !== me && c.at > last && name.test(c.body ?? ""));
 }
 
 function ready(pr) {

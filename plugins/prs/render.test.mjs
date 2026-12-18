@@ -33,11 +33,43 @@ test("a failed check is named, and running and passed ones are counted", () => {
 test("the detail lists the conversation under a heading that names the order", () => {
   const text = plain(detailText(DEMO.items[4], DEMO_DETAIL, 100));
 
-  const heading = text.indexOf("Comments (2) · newest first");
+  const heading = text.indexOf("Comments (4) · newest first");
   assert.ok(heading > -1, text);
   assert.ok(text.indexOf("README.md") < heading);
   assert.ok(heading < text.indexOf("bob commented"));
   assert.ok(text.indexOf("bob commented") < text.indexOf("alice commented"));
-  assert.match(plain(detailText(DEMO.items[4], { ...DEMO_DETAIL, commentsTotal: 47 }, 100)), /Comments · newest 2 of 47/);
+  assert.match(plain(detailText(DEMO.items[4], { ...DEMO_DETAIL, commentsTotal: 47 }, 100)), /Comments · newest 4 of 47/);
   assert.doesNotMatch(plain(detailText(DEMO.items[4], { ...DEMO_DETAIL, comments: [] }, 100)), /Comments/);
+});
+
+test("the detail says each review's verdict and draws a bot's long review as one line", () => {
+  const text = plain(detailText(DEMO.items[4], DEMO_DETAIL, 100));
+
+  assert.match(text, /alice ✗ requested changes /);
+  assert.ok(text.indexOf("bob commented") < text.indexOf("alice ✗ requested changes"));
+  assert.ok(text.indexOf("alice ✗ requested changes") < text.indexOf("review-bot (bot) reviewed"));
+  assert.ok(text.indexOf("review-bot (bot) reviewed") < text.indexOf("alice commented"));
+  assert.ok(text.split("\n").includes("  2 actionable comments inline · 11 lines"), text);
+  assert.doesNotMatch(text, /Prompt for agents/);
+  const bare = DEMO_DETAIL.comments.map((c) => (c.author === "review-bot" ? { ...c, gist: "" } : c));
+  assert.ok(plain(detailText(DEMO.items[4], { ...DEMO_DETAIL, comments: bare }, 100)).split("\n").includes("  11 lines"));
+});
+
+test("an expanded detail draws a bot's review as plain text", () => {
+  const text = plain(detailText(DEMO.items[4], DEMO_DETAIL, 100, { expanded: true }));
+  const lines = text.split("\n");
+
+  assert.match(DEMO_DETAIL.comments.find((c) => c.author === "review-bot").body, /<details>/);
+  assert.ok(lines.includes("  Prompt for agents"), text);
+  assert.ok(lines.includes("  In `app/models/order.rb`, cover the refund path with a spec."), text);
+  assert.doesNotMatch(text, /<details|<summary|<sub|<!--/);
+  assert.match(text, /review-bot \(bot\) reviewed/);
+  assert.doesNotMatch(text, /· 11 lines/);
+});
+
+test("a person's comment is drawn as written in the popup", () => {
+  const comments = [{ author: "alice", at: "2026-12-01T09:00:00Z", bot: false, body: "<details>\n<summary>Log</summary>\nx\n</details>" }];
+  const text = plain(detailText(DEMO.items[4], { ...DEMO_DETAIL, comments }, 100));
+
+  assert.ok(text.split("\n").includes("  <summary>Log</summary>"), text);
 });

@@ -6,7 +6,7 @@ function pr(fields) {
   return {
     author: "alice", mine: false, draft: false, head: "c2",
     review: "REVIEW_REQUIRED", ci: "SUCCESS", mergeable: "MERGEABLE", mergeState: "BLOCKED",
-    requested: [], teamRequested: false, myReview: null, threads: [], comments: [],
+    requested: [], teamRequested: false, myReview: null, threads: [], comments: [], reviews: [],
     ...fields,
   };
 }
@@ -58,6 +58,19 @@ test("a mention I answered later is not a mention", () => {
   assert.deepEqual(classify(pr({ comments: [named] }), "me"), { group: "needs", reasons: ["mention"] });
   assert.equal(classify(pr({ comments: [named, { author: "me", at: "2026-12-01T15:00:00Z", body: "Done" }] }), "me"), null);
   assert.equal(classify(pr({ comments: [named], myReview: { state: "COMMENTED", at: "2026-12-01T15:00:00Z", commit: "c2" } }), "me"), null);
+});
+
+test("a mention in a review's body is a mention until I answer", () => {
+  const named = { author: "bob", at: "2026-12-01T14:00:00Z", body: "Looks good, @Me can you check the migration?" };
+  assert.deepEqual(classify(pr({ reviews: [named] }), "me"), { group: "needs", reasons: ["mention"] });
+  assert.equal(classify(pr({ reviews: [named], comments: [{ author: "me", at: "2026-12-01T15:00:00Z", body: "Done" }] }), "me"), null);
+  assert.equal(classify(pr({ reviews: [named], myReview: { state: "COMMENTED", at: "2026-12-01T15:00:00Z", commit: "c2" } }), "me"), null);
+  assert.equal(classify(pr({ reviews: [{ ...named, author: "me" }] }), "me"), null);
+});
+
+test("a review's body is not a new comment", () => {
+  const named = { author: "bob", at: "2026-12-01T14:00:00Z", body: "Looks good, @Me can you check the migration?" };
+  assert.equal(heardOf(pr({ reviews: [named] }), "me"), null);
 });
 
 test("naming a longer login is not a mention of mine", () => {

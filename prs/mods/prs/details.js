@@ -67,3 +67,62 @@ export function commentsHeading({ comments = [], commentsTotal = comments.length
   if (comments.length === 1) return "Comments (1)";
   return `Comments (${comments.length}) · newest first`;
 }
+
+const SAID = { APPROVED: "approved", CHANGES_REQUESTED: "requested changes", COMMENTED: "reviewed", DISMISSED: "reviewed, since dismissed" };
+
+export const saidOf = (entry) => (entry?.state ? SAID[entry.state] ?? "reviewed" : "commented");
+
+const TAG = /<\/?(?:details|summary|picture|source|img|a|sub|sup|dl|dd|dt|ol|ul|li|p|div|span|strong|em|b|i|blockquote|br|hr|h[1-6]|table|thead|tbody|tr|td|th|code|pre|kbd)\b[^>]*>/gi;
+const blank = (line) => !line.replace(/^[>\s]+$/, "");
+
+// What a bot's markup says once its HTML is gone: comments and tags dropped, a collapsible section's title kept as a line.
+export function readable(text) {
+  return String(text ?? "")
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<summary[^>]*>([\s\S]*?)<\/summary>/gi, "\n$1\n")
+    .replace(/<br\s*\/?>/gi, " ")
+    .replace(TAG, "")
+    .replaceAll("&nbsp;", " ").replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&quot;", "\"").replaceAll("&amp;", "&")
+    .split("\n").map((l) => l.trimEnd()).filter((l, i, all) => !blank(l) || !blank(all[i - 1] ?? "")).join("\n").trim();
+}
+
+const MARKER = /^\[![A-Z]+\]$/;
+// A bot's tip names one of its commands, as in "Comment `@review-bot help` to list the commands."
+const TIP = /`@[\w-]+(\[bot\])? [^`]+`/;
+const said = (text) => readable(text).split("\n")
+  .map((l) => l.replace(/^(>\s*)+/, "").trim().replace(/^#+\s*/, "").replace(/^- \[ \] /, "").replaceAll("*", "").replace(/·$/, "").trim())
+  .find((l) => l && !/^-+$/.test(l) && !MARKER.test(l) && !TIP.test(l));
+
+function gistOf(body) {
+  const outside = body.replace(/<details[\s\S]*<\/details>/i, "");
+  const inside = body.replace(/<summary[^>]*>[\s\S]*?<\/summary>/gi, "").split("\n").filter((l) => !/^[>\s]*#/.test(l)).join("\n");
+  return said(outside) ?? said(inside) ?? said(body) ?? "";
+}
+
+const FOLD_OVER = 3;
+
+function folded(entry) {
+  const lines = entry.body.split("\n").length;
+  return entry.bot && lines > FOLD_OVER ? { ...entry, gist: gistOf(entry.body), lines } : entry;
+}
+
+// A thread reply is a review with an empty body and a pending review is my unsent one, so neither is listed.
+// A bot's body over 3 lines (98 to 224 lines of markup measured) is drawn as its first readable line until it is opened.
+// With more than 100 reviews (`reviews(last:100)`) older bodies are unread and `commentsTotal` undercounts.
+export function conversation({ comments = [], commentsTotal, reviews = [] }) {
+  const said = reviews.filter((r) => r.state !== "PENDING" && r.body?.trim());
+  const cut = commentsTotal > comments.length ? comments.reduce((a, c) => (c.at < a ? c.at : a), comments[0]?.at ?? "") : "";
+  return {
+    comments: newestFirst([...comments, ...said.filter((r) => r.at >= cut)].map(folded)),
+    commentsTotal: (commentsTotal ?? comments.length) + said.length,
+  };
+}
+
+export const folds = (entry) => entry?.gist != null;
+
+export const foldLabel = (open) => (open ? "collapse bot comments" : "expand bot comments");
+
+export function toggledAll(open, keys) {
+  if (!keys.length) return new Set(open);
+  return keys.every((k) => open.has(k)) ? new Set([...open].filter((k) => !keys.includes(k))) : new Set([...open, ...keys]);
+}

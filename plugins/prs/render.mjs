@@ -1,6 +1,6 @@
 import { config } from "../../prs/mods/prs/settings.js";
 import { apart, matching, changedSince, whatChanged, ageOf } from "../../prs/mods/prs/needs.js";
-import { checksShown, commentsHeading } from "../../prs/mods/prs/details.js";
+import { checksShown, commentsHeading, saidOf, folds, readable } from "../../prs/mods/prs/details.js";
 import { SOURCES } from "../../prs/mods/prs/data.js";
 import { problemsOf, waitOf } from "../../prs/mods/prs/problems.js";
 import { langOf, langNamed, tokens, hunkRows, segments } from "../../prs/mods/prs/code.js";
@@ -119,9 +119,9 @@ export function header(data, archived, since, note = null, width = 72, shown = K
 
 const code = (text, lang) => tokens(text, lang).map((t) => (t.kind ? paint(SYNTAX[t.kind], t.text) : t.text)).join("");
 
-function prose(markdown, width, lang = null, indent = "  ") {
+function prose(markdown, width, lang = null, indent = "  ", tidy = (text) => text) {
   return segments(markdown).flatMap((part) => {
-    if (part.kind === "text") return part.text.split("\n").map((line) => `${indent}${line}`);
+    if (part.kind === "text") return tidy(part.text).split("\n").map((line) => `${indent}${line}`);
     const known = langNamed(part.info) ?? lang;
     return part.lines.map((line) => cut(`${indent}${dim("│")} ${code(line, known)}`, width));
   });
@@ -150,7 +150,7 @@ function card(th, width, full = false) {
   return lines;
 }
 
-export function detailText(item, detail, width = 80, { since = 0, archived = false } = {}) {
+export function detailText(item, detail, width = 80, { since = 0, archived = false, expanded = false } = {}) {
   const d = detail ?? {};
   const name = (text) => fg(ACCENT)(text);
   const lines = [
@@ -170,7 +170,14 @@ export function detailText(item, detail, width = 80, { since = 0, archived = fal
   if (d.facts) lines.push(rule(`${bold(item.author)} ${dim("opened this pull request")}`, width), ...prose(d.body?.trim() || "No description.", width), "");
   for (const th of d.threads ?? []) lines.push(...card(th, width), "");
   if (commentsHeading(d)) lines.push(dim(commentsHeading(d)), "");
-  for (const c of d.comments ?? []) lines.push(rule(`${bold(c.author || "ghost")} ${dim(`commented ${ago(c.at)}`)}`, width), ...prose(c.body ?? "", width), "");
+  for (const c of d.comments ?? []) {
+    const mark = REVIEW[c.state];
+    const head = [bold(c.author || "ghost"), c.bot && dim("(bot)"), mark && paint(mark[1], mark[0]), dim(`${saidOf(c)} ${ago(c.at)}`)].filter(Boolean).join(" ");
+    lines.push(rule(head, width));
+    if (folds(c) && !expanded) lines.push(cut(`  ${[c.gist, dim(`${c.lines} lines`)].filter(Boolean).join(dim(" · "))}`, width));
+    else lines.push(...prose(c.body ?? "", width, null, "  ", c.bot ? readable : undefined));
+    lines.push("");
+  }
   return lines.join("\n");
 }
 

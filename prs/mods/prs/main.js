@@ -15,7 +15,7 @@ import { Checks } from "./checks-view.js";
 import { failedOf, MARKS } from "./checks.js";
 import { load, detail, reply, resolve, approve, merge, worktreeFor, spaceAt, treesOf, SOURCES, DEMO, DEMO_DETAIL, DEMO_ARCHIVED } from "./data.js";
 import { ageOf, alertsOf, unreadOf, matching, tokenOf, urlFor, stamped, changedSince, whatChanged, nextChanged, pillSays, archivedNow, apart, toggled, diffOf, itemAt } from "./needs.js";
-import { afterRefresh, checksShown, carried, due, stampOf, commentsHeading, commentIds } from "./details.js";
+import { afterRefresh, checksShown, carried, due, stampOf, commentsHeading, commentIds, saidOf, folds, foldLabel, toggledAll } from "./details.js";
 import { problemsOf, loudest, waitOf } from "./problems.js";
 import { langOf, langNamed, tokens, hunkRows, segments } from "./code.js";
 import { html } from "./plain.js";
@@ -225,6 +225,14 @@ export default class Prs extends View {
       this.sel = DEMO.items[4].url;
       this.checks.open(DEMO.items[4]);
     }
+    this.expanded = new Set();
+    // Props `{ demo: "comments" }` and `{ demo: "expanded" }` draw the demo row's comments first, folded or all open:
+    // no agent can scroll, click or press `z`.
+    if (p.demo === "comments" || p.demo === "expanded") {
+      this.sel = DEMO.items[4].url;
+      this.commentsFirst = true;
+      if (p.demo === "expanded") this.expanded = new Set(this.foldKeys(this.sel));
+    }
     this.thread = 0;
     this.replying = null;
     this.discarding = false;
@@ -380,6 +388,12 @@ export default class Prs extends View {
 
   detailOf(url) {
     return this.demo ? DEMO_DETAIL : this.details[url] ?? null;
+  }
+
+  foldKeys(url) {
+    const d = this.detailOf(url);
+    const ids = commentIds(d?.comments);
+    return (d?.comments ?? []).flatMap((c, m) => (folds(c) ? [`${url}|${ids[m]}`] : []));
   }
 
   threadsOf(url) {
@@ -905,6 +919,11 @@ export default class Prs extends View {
     else if (shifted(e, "a")) { if (this.canApprove(item) && !this.busy) this.confirm = { kind: "approve", url: item.url }; }
     else if (shifted(e, "m")) { if (this.canMerge(item) && !this.busy) this.confirm = { kind: "merge", url: item.url }; }
     else if (k === "f") this.checks.open(item);
+    else if (k === "z") {
+      const keys = item ? this.foldKeys(item.url) : [];
+      if (!keys.length || this.checks.shown(item)) return;
+      this.expanded = toggledAll(this.expanded, keys);
+    }
     else if (k === "n") {
       const items = this.rows().filter((r) => r.kind === "item" && !r.archived).map((r) => r.item);
       const url = nextChanged(items, item?.url ?? null, this.since);
@@ -1015,11 +1034,13 @@ export default class Prs extends View {
       .text_size(10).font_semibold().text_color(t.muted).child((who || "?")[0].toUpperCase());
   }
 
-  byline(who, what, at, t, bot = false) {
+  byline(who, what, at, t, bot = false, mark = null) {
     return h_flex().gap(8).items_center().child(this.avatar(who, t))
       .child(div().text_size(12).font_semibold().text_color(t.foreground).child(who || "ghost"))
       .when(bot, (el) => el.child(this.tag("bot", t.dim)))
-      .child(div().text_size(11).text_color(t.dim).child(at ? `${what} ${ago(at)}` : what));
+      .child(h_flex().gap(4).items_center()
+        .when(Boolean(mark), (el) => el.child(div().flex_none().text_size(11).text_color(t[mark[1]]).child(mark[0])))
+        .child(div().text_size(11).text_color(t.dim).child(at ? `${what} ${ago(at)}` : what)));
   }
 
   tag(label, color) {
@@ -1102,10 +1123,19 @@ export default class Prs extends View {
       .when(Boolean(foot), (el) => el.child(foot));
   }
 
-  box(id, who, what, at, body, t) {
+  box(id, who, what, at, body, t, { mark = null, bot = false, fold = null } = {}) {
+    const shut = Boolean(fold) && !fold.open;
+    const label = fold?.open ? "Collapse this comment" : "Expand this comment";
+    const header = h_flex().h(32).flex_none().px(10).items_center().bg(t.raised).when(!shut, (el) => el.border_b(1).border_color(t.border));
     return v_flex().flex_none().rounded(8).border_1().border_color(t.border).overflow_hidden()
-      .child(h_flex().h(32).flex_none().px(10).items_center().bg(t.raised).border_b(1).border_color(t.border).child(this.byline(who, what, at, t)))
-      .child(div().px(12).py(10).child(this.prose(id, body, t)));
+      .child(fold
+        ? header.id(`fold-${id}`).gap(10).cursor_pointer().hover((s) => s.bg(t.hover)).tooltip(label).accessibility_label(label)
+          .on_click((_e, cx) => { fold.toggle(); cx.notify(); })
+          .child(div().flex_none().child(this.byline(who, what, at, t, bot, mark)))
+          .child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.muted).child(fold.open ? "" : fold.gist))
+          .child(this.quiet(div().flex_none().text_size(11), t).child(fold.open ? "Collapse" : `Expand ${fold.lines} lines`))
+        : header.child(this.byline(who, what, at, t, bot, mark)))
+      .when(!shut, (el) => el.child(div().px(12).py(10).child(this.prose(id, body, t))));
   }
 
   // The header of the agent review and address review dialogs: what the dialog is, the pull request, and `by` on the right.
@@ -1240,10 +1270,14 @@ export default class Prs extends View {
         ? (d.facts ? "Updating…" : "Loading…")
         : this.plain(`sel-error-${i.url}`, `${d.facts ? "Could not update, showing what was loaded before" : "Could not load this pull request"}: ${String(d.error).split("\n")[0]} · r tries again`, t.ansi1))))
       .child(v_flex().id("prs-detail").flex_1().min_h(0).gap(10).overflow_y_scrollbar().track_scroll(this.threadScroll).text_size(12.5).text_color(t.foreground)
-        .when(Boolean(d.facts), (el) => el.child(this.box(`md-${i.url}`, i.author, "opened this pull request", null, d.body?.trim() || "*No description.*", t)))
-        .children((d.threads ?? []).map((th, n) => this.card(th, n, i.url, t)))
+        .when(!this.commentsFirst && Boolean(d.facts), (el) => el.child(this.box(`md-${i.url}`, i.author, "opened this pull request", null, d.body?.trim() || "*No description.*", t)))
+        .when(!this.commentsFirst, (el) => el.children((d.threads ?? []).map((th, n) => this.card(th, n, i.url, t))))
         .when(Boolean(commentsHeading(d)), (el) => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child(commentsHeading(d))))
-        .children((d.comments ?? []).map((c, m) => this.box(`md-${i.url}-c-${ids[m]}`, c.author, "commented", c.at, c.body ?? "", t))));
+        .children((d.comments ?? []).map((c, m) => {
+          const key = `${i.url}|${ids[m]}`;
+          const fold = folds(c) ? { open: this.expanded.has(key), gist: c.gist, lines: c.lines, toggle: () => { this.expanded = toggledAll(this.expanded, [key]); } } : null;
+          return this.box(`md-${i.url}-c-${ids[m]}`, c.author, saidOf(c), c.at, c.body ?? "", t, { mark: REVIEW[c.state] ?? null, bot: Boolean(c.bot), fold });
+        })));
   }
 
   status(t) {
@@ -1309,7 +1343,8 @@ export default class Prs extends View {
       this.canApprove(item) && [`${shift()}A`, "approve"], this.canMerge(item) && [`${shift()}M`, "merge"],
       item && failedOf(this.detailOf(item.url)?.checks).length > 0 && ["f", "check log"],
       item && review && [`${shift()}R`, review], address && [`${shift()}F`, address], item && qa && [`${shift()}Q`, qa],
-      this.threadsOf(item?.url).length && ["l", "threads"], handoff && ["a", `${handoff[1]} with ${config.agent[0]}`],
+      this.threadsOf(item?.url).length && ["l", "threads"],
+      item && this.foldKeys(item.url).length > 0 && ["z", foldLabel(this.foldKeys(item.url).every((k) => this.expanded.has(k)))], handoff && ["a", `${handoff[1]} with ${config.agent[0]}`],
       listed && item && (archivedNow(item, this.marks()) ? ["x", "list again"] : ["x", "archive"]),
       listed && apart(this.data()?.items ?? [], this.marks()).open.some((i) => changedSince(i, this.since)) && ["n", "next changed"],
       item && diffOf(item).since ? ["d", "diff since my review"] : ["d", "diff"], !(item && !checkoutOf(item)) && ["o", "browser"], item && this.detailOf(item.url)?.deployment && [`${shift()}O`, "open deployment"], item && ["u", "copy link"], listed && ["/", "filter"],
