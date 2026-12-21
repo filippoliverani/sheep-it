@@ -16,7 +16,7 @@ Herdr's own sidebar groups each worktree's workspace under its repo, so this plu
 herdr plugin install filippoliverani/sheep-it/plugins/worktrees
 ```
 
-The plugin imports files from elsewhere in the repository (`plugins/lib` and the `worktrees` mod's `branch.js`), so it needs a whole checkout. `herdr plugin install` clones the repository, and `herdr plugin link /path/to/sheep-it/plugins/worktrees` works on a clone.
+The plugin imports files from elsewhere in the repository (`plugins/lib`, the `worktrees` mod's `branch.js` and the `prs` mod's `trees.js`), so it needs a whole checkout. `herdr plugin install` clones the repository, and `herdr plugin link /path/to/sheep-it/plugins/worktrees` works on a clone.
 
 ## Key
 

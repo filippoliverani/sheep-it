@@ -1,12 +1,12 @@
 # Agent limits (Herdr plugin)
 
-A popup with your agents' plan limits, Claude Code's alone unless you list others, the same rows as the `limits` mod: each limit (the 5-hour session, the week across all models, the week for one model) with a 20-cell bar, its percentage, `near limit` or `limit reached` in words, when it resets, the share line under a per-model limit, and whether usage credits are on. `r` looks again; any other key closes. Each open looks once: the plugin keeps no state file.
+A popup with your agents' plan limits, Claude Code's alone unless you list others, the same rows as the `limits` mod: each limit (the 5-hour session, the week across all models, the week for one model) with a 20-cell bar, its percentage, `near limit` or `limit reached` in words, when it resets and where even use would be by now, the share line under a per-model limit, and whether usage credits are on. `r` looks again; any other key closes. Each open looks once for each agent you show: the plugin keeps no state file.
 
 It reads Claude Code's OAuth token (macOS Keychain item "Claude Code-credentials", else `${CLAUDE_CONFIG_DIR:-~/.claude}/.credentials.json`) and sends it to `api.anthropic.com` only, to an undocumented endpoint that can change without notice. The token is never printed or written.
 
 ## Other agents
 
-A `config.js` in the folder `herdr plugin config-dir sheep-it.limits` prints lists the agents to show (`config.example.js` here): `agents: ["claude", "codex"]` draws a line of their names on top, the open one in bold, and opens the first. `tab` moves to the next agent and `1`–`9` open one by position; `r` looks again for the open one. The names are those `prs`'s `cli` takes. Each agent's own CLI prints its usage, with its own sign-in, which the plugin never reads: Codex through `codex app-server` (`account/rateLimits/read`, about 5 s), Copilot through `gh api /copilot_internal/user`, Antigravity through `agy usage --json`, Grok through `grok usage --json`; all undocumented. opencode has no plan of its own, so its tab says so.
+A `config.js` in the folder `herdr plugin config-dir sheep-it.limits` prints lists the agents to show (`config.example.js` here): `agents: ["claude", "codex"]` draws a line of their names on top, the open one in bold, and opens the first. `tab` moves to the next agent and `1`–`9` open one by position; `r` looks again for the open one. The names are those `prs`'s `cli` takes. Each agent's own CLI prints its usage, with its own sign-in, which the plugin never reads: Codex through `codex app-server` (`account/rateLimits/read`, about 5 s), Copilot through `gh api /copilot_internal/user`, Antigravity through `agy usage --json`, Grok through `grok usage --json`; all undocumented. opencode has no plan of its own, so its tab says so. When `config.js` cannot be read, the popup names the problem on top and shows Claude alone.
 
 ## Requirements
 

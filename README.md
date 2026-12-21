@@ -30,7 +30,13 @@ Four packages in Herdr's sharing format. Each has its mods under `mods/`, a `REC
 | [`plugins/worktrees`](plugins/worktrees/README.md) | A New worktree popup that makes or reuses a worktrunk worktree and opens its workspace. Herdr's own sidebar groups worktrees under their repo. |
 | [`plugins/limits`](plugins/limits/README.md) | Plan limits of Claude Code, and of the other agents you list, in a popup, the same rows as the `limits` mod. |
 
-Each package works alone. Together, `worktrees` shows ticket keys from `work`, a click on a pull request number opens it there, the sidebar's menu, `⌘⌥K` and `⌘⌥G` open the details of the ticket or the pull request of the space you are in, and `⌘G` on a pull request in `work` opens it in `prs`.
+Each package opens on the key its `keys.json` binds: `⌘K` for `work`, `⇧⌘G` for `prs`, `⌘U` for `limits`. The `worktrees` mods show in the sidebar, the tab bar and the window chrome, with `⌘⌥K` and `⌘⌥G` below.
+
+Each package works alone. Installed together:
+
+- the `worktrees` sidebar shows each space's ticket key from `work`, and a click on its pull request number opens that pull request in `work`;
+- the sidebar's menu, `⌘⌥K` and `⌘⌥G` open the ticket or the pull request of the space you are in;
+- `⌘G` on a pull request in `work` opens it in `prs`.
 
 ## Requirements
 
@@ -42,7 +48,9 @@ Each package works alone. Together, `worktrees` shows ticket keys from `work`, a
 - `node` also runs the tests
 - An agent CLI signed in for the agent review, the address review and the QA run: Claude Code by default, or Codex, opencode, GitHub Copilot, Antigravity or Grok through `cli` in `prs`. `limits` needs Claude Code, or the CLIs of the agents you list
 
-The mods run programs and reach the network: they call `git`, `gh`, `wt`, `acli` and the diff viewer that `diff` names in `prs` on your machine, open links in your browser, `work` calls Linear's API when the Linear tracker is configured, and `limits` reads Claude Code's sign-in token (from the macOS Keychain, else `~/.claude/.credentials.json`) and sends it to `api.anthropic.com` only. For the other agents you list, `limits` asks each one's CLI, which uses its own sign-in: `codex app-server` (OpenAI), `gh api /copilot_internal/user` (GitHub), `agy usage --json` (Google) and `grok usage --json`. Replying, resolving, approving, merging and moving a ticket write to GitHub and your issue tracker. The address review's Submit force-pushes your branch, posts replies and a comment, and asks for reviews, each only after a second key. Its triage agent reads comments anyone can write, so it runs read-only where the CLI has a read-only mode (every bundled preset but Antigravity's), else only after a second key. A QA run executes the pull request's code (its tests, its scripts, its app) with your permissions, so every start asks a second key, and it writes nothing to GitHub.
+The mods run programs and reach the network. They call `git`, `gh`, `wt`, `acli` and the diff viewer that `diff` names in `prs` on your machine and open links in your browser. `work` calls Linear's API when the Linear tracker is configured. `limits` reads Claude Code's sign-in token (from the macOS Keychain, else `~/.claude/.credentials.json`) and sends it to `api.anthropic.com` only. For the other agents you list, `limits` asks each one's CLI, which uses its own sign-in: `codex app-server` (OpenAI), `gh api /copilot_internal/user` (GitHub), `agy usage --json` (Google) and `grok usage --json`.
+
+Replying, resolving, approving, merging and moving a ticket write to GitHub and your issue tracker. The address review's Submit force-pushes your branch, posts replies and a comment, and asks for reviews, each only after a second key. Its triage agent reads comments anyone can write, so it runs read-only where the CLI has a read-only mode (every bundled preset but Antigravity's), else only after a second key. A QA run executes the pull request's code (its tests, its scripts, its app) with your permissions, so every start asks a second key, and it writes nothing to GitHub.
 
 Built and used on macOS. The Linux paths (`xdg-open`, the `Ctrl` key labels) are untested, and the `keys.json` files bind macOS `cmd` keys: pick other keys when merging them elsewhere.
 
