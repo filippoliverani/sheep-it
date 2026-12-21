@@ -21,7 +21,7 @@ for mod in */mods/*/; do
   esac
 done
 
-node --test prs/mods/prs/*.test.js work/mods/work/*.test.js worktrees/mods/worktree-new/*.test.js limits/mods/limits/*.test.js plugins/lib/*.test.mjs plugins/*/*.test.mjs scripts/*.test.mjs site/*.test.mjs || status=1
+node --test prs/mods/prs/*.test.js work/mods/work/*.test.js worktrees/mods/*/*.test.js limits/mods/limits/*.test.js plugins/lib/*.test.mjs plugins/*/*.test.mjs scripts/*.test.mjs site/*.test.mjs || status=1
 
 # No word of a git-ignored config.js in a file git would commit; CI has no config.js to compare with.
 node scripts/leaks.mjs || status=1

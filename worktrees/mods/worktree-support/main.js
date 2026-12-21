@@ -1,7 +1,7 @@
 // Modified copy of Herdr's `spaces` mod 0.1.11 (Apache-2.0, https://github.com/herdrdev/herdr-app).
 // Changed for sheep-it: worktrees from `git worktree list` under their checkout, with
 // ahead/behind, activity, pull request and ticket, leaving out a branch the space's name
-// already says; the `worktree-actions` menu; built-in
+// already says; a marker on a place where a `prs` agent run is working, whose click opens the run in `prs`; the `worktree-actions` menu; built-in
 // rows from demo.js with props { demo: true } and during `herdr-app check`. See NOTICE.
 // Workspace spaces: stable colored avatars, worktrees under their checkout
 // (spaces in them, and `git worktree list`'s others, whatever made them),
@@ -18,12 +18,14 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { spaces as liveSpaces, machines, panes as livePanes, run, openOverlay, exec, hc, home, theme, shared, setShared, watchFolder, window, layout, props, checking } from "herdr";
-import { DEMO_SPACES, demoState } from "./demo.js";
+import { DEMO_SPACES, DEMO_RUN_INDEXES, demoState } from "./demo.js";
+import { runningIn } from "./runs.js";
 
 // sheep-it: built-in rows, and nothing run, for previews and `herdr-app check`.
 const demo = () => checking() || Boolean(props()?.demo);
 const spaces = () => (demo() ? DEMO_SPACES : liveSpaces());
 const panes = () => (demo() ? [] : livePanes());
+const runIndexes = () => (demo() ? DEMO_RUN_INDEXES : [shared("prs.reviews"), shared("prs.address"), shared("prs.qa")]);
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -502,6 +504,22 @@ export default class Spaces extends View {
   // Only what's unusual, after the name: "herdr \u00b7 spike \u21912 \u21931". The repo or
   // branch goes when the name already says it (a worktree is named after its branch),
   // and master/main go: nearly every space is on one.
+  // sheep-it: a `prs` agent run working in this place, read from prs's run indexes; a click opens it in `prs`.
+  runTail(r, t) {
+    if (r.w.machine) return [];
+    const runs = runningIn(r.wt ? r.wt.path : r.g?.top ?? null, runIndexes());
+    if (!runs.length) return [];
+    return [h_flex().flex_none().gap(4).items_center().text_color(t.ansi3)
+      .child(svg("mods/workspace-chrome/spinner.svg").size(11).flex_none().text_color(t.ansi3).spin(900))
+      .children(runs.flatMap((run, i) => [
+        ...(i ? [div().child("·")] : []),
+        div().id(`run-${run.dialog}-${run.url}`).child(run.label)
+          .when(!demo(), (el) => el.cursor_pointer().hover((s) => s.underline())
+            .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+            .on_click((_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "prs", kind: "dialog", width: 0.92, height: 0.85, props: { [run.dialog]: run.url, alone: true } }); })),
+      ]))];
+  }
+
   // A worktree's extras: its pull request (click opens it) and last activity.
   treeTail(r, t) {
     const pr = this.pr(r);
@@ -556,7 +574,7 @@ export default class Spaces extends View {
       if (s) run("space.select", { id: s.id });
       else run("space.new", { folder: wt.path, ...(w.machine ? { machine: w.machine } : {}) });
     };
-    const tail = g ? this.gitTail(g, tree, name, t, this.treeTail(r, t)) : null;
+    const tail = g ? this.gitTail(g, tree, name, t, [...this.runTail(r, t), ...this.treeTail(r, t)]) : null;
     return v_flex()
       .id(`worktree-${wt.key}`)
       .px(8)
@@ -581,7 +599,7 @@ export default class Spaces extends View {
     const color = colors[w.id] ?? "ansi6";
     const fill = color.startsWith("#") ? color : (MARK[color] ?? t[color]);
     // Any worktree space shows its ticket and pull request, nested under its repo or not.
-    const tail = g ? this.gitTail(g, tree, w.name, t, g.linked ? this.treeTail(r, t) : []) : null;
+    const tail = g ? this.gitTail(g, tree, w.name, t, [...this.runTail(r, t), ...(g.linked ? this.treeTail(r, t) : [])]) : null;
     return v_flex()
       .relative()
       .id(`space-${w.id}`)

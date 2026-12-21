@@ -13,6 +13,14 @@ export const DEMO_SPACES = [
   { id: "demo-docs", name: "docs", folder: "/demo/docs", status: "done", active: false, tabs: [] },
 ];
 
+// The `prs` run indexes (prs.reviews, prs.address, prs.qa): a running review on
+// `me/spike` shows its marker, a ready QA on `checkout` shows nothing.
+export const DEMO_RUN_INDEXES = [
+  { "https://example.com/8": { kind: "review", run: "8", dir: null, worktree: "/demo/shop.spike", head: "c8", started: 0, pid: 0, status: "running" } },
+  {},
+  { "https://example.com/9": { kind: "qa", run: "9", dir: null, worktree: "/demo/shop.checkout", head: "c9", started: 0, pid: 0, status: "ready" } },
+];
+
 // The fields `init` would fill by looking, as of `now`.
 export function demoState(now) {
   const min = 60000;

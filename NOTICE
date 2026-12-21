@@ -11,8 +11,9 @@ License, Version 2.0:
   `spaces` mod (version 0.1.11). Changes: worktrees are listed under their
   checkout from `git worktree list`, whatever created them; worktree rows show
   ahead/behind, last activity, pull request state and ticket key, and leave
-  out a branch the space's name already says; rows open the
-  `worktree-actions` menu; a repo's worktrees can be folded; with props
+  out a branch the space's name already says; a place where a `prs` agent run
+  (review, triage, fix, QA) is working shows it on its second line, and a click opens that run in
+  `prs`; rows open the `worktree-actions` menu; a repo's worktrees can be folded; with props
   `{ demo: true }` and during `herdr-app check` it draws built-in rows from
   `demo.js` and runs no program; the space menu gets that space's pull
   request.

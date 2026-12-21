@@ -36,6 +36,7 @@ Each package works alone. Installed together:
 
 - the `worktrees` sidebar shows each space's ticket key from `work`, and a click on its pull request number opens that pull request in `work`;
 - the sidebar's menu, `⌘⌥K` and `⌘⌥G` open the ticket or the pull request of the space you are in;
+- the sidebar marks a worktree where a `prs` agent is reviewing, triaging, fixing or running QA, and a click on the mark opens that run in `prs`;
 - `⌘G` on a pull request in `work` opens it in `prs`.
 
 ## Requirements
@@ -130,7 +131,7 @@ After every change:
 
 ```sh
 herdr-app check ~/.config/herdr-app/mods/<name>   # each mod you touched
-node --test prs/mods/prs/*.test.js work/mods/work/*.test.js worktrees/mods/worktree-new/*.test.js limits/mods/limits/*.test.js plugins/lib/*.test.mjs plugins/*/*.test.mjs scripts/*.test.mjs site/*.test.mjs   # from the repo root
+node --test prs/mods/prs/*.test.js work/mods/work/*.test.js worktrees/mods/*/*.test.js limits/mods/limits/*.test.js plugins/lib/*.test.mjs plugins/*/*.test.mjs scripts/*.test.mjs site/*.test.mjs   # from the repo root
 ```
 
 `sh scripts/check.sh` runs both for every mod, with the copied-file, syntax, lint and shell-script checks CI makes, and builds the promo site in `site/` (its check against this README, then Astro). To run it before every push: `ln -s ../../scripts/check.sh .git/hooks/pre-push` (with a global `core.hooksPath`, your global `pre-push` has to call the repo's). As a hook it checks the working tree, not the commits being pushed, so uncommitted changes count.
