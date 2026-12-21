@@ -8,11 +8,12 @@ import { html } from "./plain.js";
 import { SOURCES, load, fresh, rowsOf, landingAt, scopesOf, scopeFor, jump, repoFor, ticketDetail, slugOf, keyIn, worktreeFor, spaceAt, projectOf, trackerOf, DEMO, DEMO_DETAIL, DEMO_TRACKERS } from "./data.js";
 
 const CI = { SUCCESS: ["✓", "ansi2"], FAILURE: ["✗", "ansi1"], ERROR: ["✗", "ansi1"], PENDING: ["◌", "ansi3"], EXPECTED: ["◌", "ansi3"] };
+// A ticket's stage, before its status: a dash until it starts, then a dot. Neither is a ring, which says worktree (○) or pending (◌).
 const STAGE = {
-  backlog: (el, t) => el.border_1().border_color(t.dim),
-  todo: (el, t) => el.border_1().border_color(t.dim),
-  started: (el, t) => el.bg(t.ansi3),
-  done: (el, t) => el.bg(t.ansi2),
+  backlog: (el, t) => el.w(8).h(2).bg(t.dim),
+  todo: (el, t) => el.w(8).h(2).bg(t.dim),
+  started: (el, t) => el.size(8).bg(t.ansi3),
+  done: (el, t) => el.size(8).bg(t.ansi2),
 };
 const REVIEW = { APPROVED: ["approved", "ansi2"], CHANGES_REQUESTED: ["changes", "ansi1"], REVIEW_REQUIRED: ["needs review", "dim"] };
 const OVERLAY = { mod: "work", kind: "dialog", width: 0.92, height: 0.85 };
@@ -20,6 +21,8 @@ const PRS = { mod: "prs", kind: "dialog", width: 0.92, height: 0.85 };
 const cmd = () => (window()?.platform === "macos" ? "⌘" : "Ctrl+");
 // Herdr's dialog title size: the header and the detail title share it, as in prs.
 const TITLE = 15;
+// The list's key column: a ticket's key, an unlinked pull request's number or a worktree's branch mark, so every title starts on one edge.
+const KEY_W = 76;
 // A question the footer asks before acting: the question, the keys that answer it, then esc.
 const confirmLine = (question, ...answers) => [question, ...answers, "esc cancel"].join("  ·  ");
 
@@ -349,17 +352,18 @@ export default class Work extends View {
     });
   }
 
+  // Where a row lives. It takes no room when there is nothing to say, so every row's last mark ends on the row's right edge.
   mark(row, t) {
-    const [glyph, color] = row.space ? ["●", row.space.active ? t.foreground : t.accent] : row.tree ? ["○", t.dim] : ["", t.dim];
-    return div().w(12).flex_none().text_color(color).child(glyph);
+    if (!row.space && !row.tree) return null;
+    return div().flex_none().text_color(row.space ? (row.space.active ? t.foreground : t.accent) : t.dim).child(row.space ? "●" : "○");
   }
 
   row(r, t, on, first = false) {
     if (r.kind === "project") {
       const mark = this.brand(r.tracker, 11, t.dim);
-      return h_flex().id(r.id).h(first ? 26 : 32).flex_none().px(10).pt(first ? 6 : 12).gap(6).items_center().text_size(11).font_semibold().text_color(t.dim)
+      return h_flex().id(r.id).h(first ? 26 : 32).flex_none().px(12).pt(first ? 6 : 12).gap(6).items_center().text_size(11).font_semibold().text_color(t.dim)
         .when(Boolean(mark), (el) => el.child(mark))
-        .child(div().min_w(0).truncate().child(r.title))
+        .child(div().min_w(0).truncate().text_color(t.muted).child(r.title))
         .when(Boolean(r.key), (el) => el.child(div().flex_none().child(r.key)))
         .when(r.count > 0, (el) => el.child(div().flex_none().child(String(r.count))));
     }
@@ -378,26 +382,35 @@ export default class Work extends View {
       .on_mouse_down("right", () => openOverlay({ ...OVERLAY, props: { select: r.id } }));
     if (r.kind === "ticket") {
       const lit = r.space ?? r.kids.find((k) => k.space)?.space ?? null;
+      const mark = this.mark({ space: r.kids.length ? null : lit }, t);
       return base.h(30)
-        .child(div().flex_none().min_w(76).whitespace_nowrap().text_color(t.accent).child(r.ticket.key))
+        .child(div().flex_none().min_w(KEY_W).whitespace_nowrap().text_color(on ? t.foreground : t.muted).child(r.ticket.key))
         .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(r.ticket.summary))
-        .when(!this.panel && Boolean(STAGE[r.ticket.stage]), (el) => el.child(STAGE[r.ticket.stage](div().size(8).flex_none().rounded_full(), t)))
+        .when(!this.panel && Boolean(STAGE[r.ticket.stage]), (el) => el.child(STAGE[r.ticket.stage](div().flex_none().rounded_full(), t)))
         .when(!this.panel && Boolean(r.ticket.status), (el) => el.child(div().flex_none().max_w(96).truncate().text_size(11).text_color(r.listed ? t.muted : t.dim).child(r.ticket.status)))
-        .child(this.mark({ space: r.kids.length ? null : lit }, t));
+        .when(Boolean(mark), (el) => el.child(mark));
     }
     const p = r.pr;
     const ci = p && CI[p.ci];
     const review = p && REVIEW[p.review];
-    const label = r.child || !p ? slugOf((r.tree ?? p).branch) : `${p.repo.split("/").pop()} · ${p.title}`;
-    return base.h(26).when(Boolean(r.child) && !this.alone, (el) => el.pl(24))
-      .when(Boolean(p), (el) => el.child(div().flex_none().text_color(p.draft ? t.dim : t.muted).child(`#${p.number}`)))
-      .when(!p, (el) => el.child(svg("mods/work/branch.svg").size(12).flex_none().text_color(t.dim)))
-      .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(label))
+    // A pull request or worktree under a ticket hangs from the ticket's summary, in the muted colour (in the side panel
+    // by Herdr's sidebar indent, 22px, to leave the branch name room); one standing alone puts its number or branch mark
+    // in the key column and its title in the foreground, its repo dim before it.
+    const nested = Boolean(r.child) && !this.alone;
+    const alone = !r.child && !this.alone;
+    const repo = !r.child && p ? p.repo.split("/").pop() : null;
+    const id = p ? div().text_color(p.draft ? t.dim : t.muted).child(`#${p.number}`) : svg("mods/work/branch.svg").size(12).text_color(t.dim);
+    const mark = this.mark(r, t);
+    return base.h(26).when(nested, (el) => el.pl(8 + (this.panel ? 22 : KEY_W + 8)))
+      .child(alone ? div().flex_none().min_w(KEY_W).child(id) : id.flex_none())
+      .child(h_flex().flex_1().min_w(0).gap(4).items_center()
+        .when(Boolean(repo), (el) => el.child(div().flex_none().text_color(t.dim).child(`${repo} ·`)))
+        .child(div().flex_1().min_w(0).truncate().text_color(on || (alone && !p?.draft) ? t.foreground : t.muted).child(r.child || !p ? slugOf((r.tree ?? p).branch) : p.title)))
       .when(Boolean(p?.linked && p.author), (el) => el.child(div().flex_none().max_w(96).truncate().text_size(11).text_color(t.dim).child(p.author)))
       .when(Boolean(p?.draft), (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child("draft")))
       .when(Boolean(review) && !this.panel, (el) => el.child(div().flex_none().text_size(11).text_color(t[review[1]]).child(review[0])))
       .when(Boolean(ci), (el) => el.child(div().flex_none().text_color(t[ci[1]]).child(ci[0])))
-      .child(this.mark(r, t));
+      .when(Boolean(mark), (el) => el.child(mark));
   }
 
   button(id, label, t, action, primary = false) {
@@ -511,7 +524,7 @@ export default class Work extends View {
         .when(Boolean(mark), (el) => el.child(mark))
         .child(label).child(div().text_color(t.dim).child(String(count)));
     };
-    return h_flex().flex_none().flex_wrap().gap(4).px(8).py(4).items_center()
+    return h_flex().flex_none().flex_wrap().gap(4).pl(8).pr(12).py(4).items_center()
       .child(chip("chip-all", "All", scopes.reduce((n, s) => n + s.count, 0), null))
       .children(scopes.map((s) => chip(s.key ? `chip-${s.key}` : "chip-other", s.key || "Other", s.count, s.key, s.tracker)))
       .when(!this.panel, (el) => el.child(div().flex_1()).child(div().flex_none().text_color(t.dim).child(`${cmd()}F next`)));

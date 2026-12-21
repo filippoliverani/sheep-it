@@ -984,16 +984,18 @@ export default class Prs extends View {
     this.showArchived = !this.showArchived;
   }
 
-  row(r, t, on) {
+  row(r, t, on, first = false) {
+    // Three levels, each on its own edge: a group heading at the row's edge with room above it, a project line on the
+    // numbers' edge, then the rows.
     if (r.kind === "head") {
-      return h_flex().id(r.id).h(26).flex_none().px(10).pt(6).gap(6).items_center().text_size(11).font_semibold().text_color(t.dim)
+      return h_flex().id(r.id).h(first ? 26 : 38).flex_none().px(12).pt(first ? 6 : 18).gap(6).items_center().text_size(11).font_semibold().text_color(t.dim)
         .child(div().text_color(t.muted).child(r.title)).child(div().text_color(t.dim).child(String(r.count)))
         .when(r.changed > 0, (el) => el.child(div().text_color(t.accent).tooltip("Changed since you last opened this list").child(`${r.changed} changed`)))
         .when(Boolean(r.fold), (el) => el.child(this.quiet(div().id("prs-fold"), t).tooltip("Archived pull requests stay here until something changes on them")
           .on_click((_e, cx) => { this.fold(); cx.notify(); }).child(r.fold ?? "")));
     }
     if (r.kind === "project") {
-      return h_flex().id(r.id).h(22).flex_none().px(12).items_center().text_size(11).text_color(t.dim).child(r.name);
+      return h_flex().id(r.id).h(22).flex_none().pl(26).pr(12).items_center().text_size(11).text_color(t.dim).child(r.name);
     }
     const i = r.item;
     const [label, color] = REASONS[i.reasons[0]] ?? [i.reasons[0], "dim"];
@@ -1013,7 +1015,9 @@ export default class Prs extends View {
       .when(Boolean(r.archived), (el) => el.tooltip("Archived: hidden until something changes"))
       .child(div().w(6).flex_none().when(marked, (el) => el.child(div().size(6).rounded_full().bg(t.accent))))
       .child(div().flex_none().min_w(32).whitespace_nowrap().text_color(i.draft || r.archived ? t.dim : t.muted).child(`#${i.number}`))
-      .child(div().flex_1().min_w(0).truncate().text_color(r.archived ? t.dim : marked ? t.foreground : t.muted).child(`${i.repo.split("/").pop()} · ${i.title}`))
+      .child(h_flex().flex_1().min_w(0).gap(4).items_center()
+        .child(div().flex_none().text_color(t.dim).child(`${i.repo.split("/").pop()} ·`))
+        .child(div().flex_1().min_w(0).truncate().text_color(r.archived ? t.dim : marked || on ? t.foreground : t.muted).child(i.title)))
       .when(!i.mine, (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child(`by ${i.author}`)))
       .when(Boolean(agent), (el) => el.child(h_flex().id(`agent-${r.id}`).flex_none().gap(3).items_center().text_size(11).text_color(t[agent.color]).tooltip(agent.tip)
         .child(this.glyph(agent, 10, t)).when(Boolean(agent.count), (el) => el.child(agent.count ?? ""))))
@@ -1434,7 +1438,7 @@ export default class Prs extends View {
           .when(Boolean(this.data()?.errors?.length), (el) => el.child(this.problems(t)))
           .child(v_flex().id("prs-list").flex_1().min_h(0).pt(4).pb(8).overflow_y_scrollbar().track_scroll(this.scroll)
             .when(!rows.length && Boolean(this.filter.trim()), (el) => el.child(div().p(14).text_color(t.dim).child(`Nothing matches “${this.filter.trim()}”.`)))
-            .children(rows.map((r) => this.row(r, t, r === sel))))))
+            .children(rows.map((r, n) => this.row(r, t, r === sel, n === 0))))))
         .child(this.detail(sel, t)))
       .child(this.keyFooter(t, typeof said === "string" ? { text: said, warn: this.discarding } : null, typeof said === "string" ? [] : said, this.checks.shown(sel?.item) ? "back" : "close"));
   }
