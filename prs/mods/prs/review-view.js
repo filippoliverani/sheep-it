@@ -10,10 +10,11 @@ import { runFiles, postReview, commitsSince } from "./runs.js";
 import { qaResultOf, keptFor, qaNoteOf, movedOf, DEMO_QA, DEMO_QA_RUN, DEMO_QA_KEPT } from "./qa.js";
 import { hunkRows, langOf } from "./code.js";
 import { spaceAt, DEMO } from "./data.js";
+import { showing } from "./needs.js";
 import { mac, shift, shifted, confirmLine } from "./keys.js";
 
 // The dialog's own letters, in one place: `a`, `u` and `x` mean something else in the list (hand off, copy link, archive).
-export const KEYS = { keep: "a", drop: "x", edit: "e", undo: "u", resume: "t", open: "o" };
+export const KEYS = { keep: "a", drop: "x", edit: "e", undo: "u", resume: "t", open: "o", diff: "d" };
 
 const SEVERITY = { blocking: ["Blocking", "ansi1"], "should-fix": ["Should fix", "ansi3"], nit: ["Nit", "dim"] };
 const DOT = { blocking: "ansi1", "should-fix": "ansi3" };
@@ -339,7 +340,14 @@ export class Review {
       run("tab.new", { space: space.id, folder: worktree, argv });
       run("space.select", { id: space.id });
     } else run("space.new", { folder: worktree, name: `#${this.item.number} review`, argv });
-    this.host.done();
+    this.host.leave();
+  }
+
+  // d: the diff the agent reviewed, in the viewer `diff` names, as the list's `d` shows the live one.
+  diff() {
+    if (this.demo) return (this.host.note = "Demo reviews open no diff");
+    run("tab.new", { name: `#${this.item.number} diff`, argv: showing(["cat", `${this.entry.dir}/diff.patch`], config.diff) });
+    this.host.leave();
   }
 
   rerun(cx) {
@@ -438,6 +446,7 @@ export class Review {
     else if (k === KEYS.undo) this.act("undo");
     else if (k === "enter") this.open(r);
     else if (k === KEYS.resume) this.resume();
+    else if (k === KEYS.diff) this.diff();
     else if (k === KEYS.open) cx.open_url(this.url);
     else return;
     handled();
@@ -451,7 +460,7 @@ export class Review {
       if (posted) return [[KEYS.open, "open on GitHub"], ["j k", "move"]];
       return [[this.item.mine ? "1" : "1 2 3", "verdict"], [KEYS.edit, "edit body"], ["⏎", "post"], ["j k", "move"], [`${shift()}R`, "re-run"]];
     }
-    return [...decide, this.placeOf(r) && ["⏎", "editor"], ["j k", "move"], this.entry?.session && [KEYS.resume, "resume in terminal"], [`${shift()}S`, "submit"], [`${shift()}R`, "re-run"]].filter(Boolean);
+    return [...decide, this.placeOf(r) && ["⏎", "editor"], [KEYS.diff, "diff"], ["j k", "move"], this.entry?.session && [KEYS.resume, "resume in terminal"], [`${shift()}S`, "submit"], [`${shift()}R`, "re-run"]].filter(Boolean);
   }
 
   footer(t, keys) {

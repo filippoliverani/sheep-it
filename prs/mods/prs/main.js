@@ -169,6 +169,7 @@ export default class Prs extends View {
     this.demo = checking() || Boolean(p.demo);
     this.badge = Boolean(p.badge);
     this.overlay = p.overlay ?? null;
+    this.under = p.under ?? null;
     this.wanted = p.select ?? null;
     this.alone = Boolean(p.alone);
     this.at = p.at ?? null;
@@ -499,7 +500,7 @@ export default class Prs extends View {
   }
 
   openReview(item) {
-    if (item) openOverlay({ ...DIALOG, props: { review: item.url, ...(this.demo ? { demo: true } : {}) } });
+    if (item) openOverlay({ ...DIALOG, props: { review: item.url, under: this.overlay, ...(this.demo ? { demo: true } : {}) } });
   }
 
   // Starts the run `name` of STARTS on `item` in its worktree. `ok` holds the confirmations already given with a
@@ -673,6 +674,12 @@ export default class Prs extends View {
 
   done() {
     if (this.overlay) closeOverlay(this.overlay);
+  }
+
+  // A tab opened from the review dialog shows only once the list it was opened over (`under`) closes too.
+  leave() {
+    if (this.under) closeOverlay(this.under);
+    this.done();
   }
 
   again(cx) {
