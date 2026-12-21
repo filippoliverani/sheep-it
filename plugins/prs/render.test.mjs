@@ -97,3 +97,31 @@ test("a description of only hidden comments reads No description.", () => {
 
   assert.ok(text.split("\n").includes("  No description."), text);
 });
+
+test("a project line and the numbers under it start on one column, one step in from the group heading", () => {
+  const rows = listRows(DEMO, DEMO_ARCHIVED, 0, "", false, 72);
+  const text = (id) => plain(rows.find(([, rowId]) => rowId === id).at(-1));
+
+  assert.equal(text("h:needs").indexOf("Needs me"), 0);
+  assert.equal(text("p:needs:Acme"), "  Acme");
+  assert.equal(text("https://example.com/pr/1").indexOf("#1"), 2);
+  assert.equal(text("https://example.com/pr/2").indexOf("●"), 0);
+  assert.equal(text("https://example.com/pr/1").length, 72);
+});
+
+test("the repo is dim before the title, a changed title is bold, and a number takes no colour", () => {
+  const rows = listRows(DEMO, DEMO_ARCHIVED, 0, "", false, 72);
+  const raw = (id) => rows.find(([, rowId]) => rowId === id).at(-1);
+
+  assert.ok(raw("https://example.com/pr/1").startsWith("  #1     \x1b[2mshop ·\x1b[22m Review someone asked"), JSON.stringify(raw("https://example.com/pr/1")));
+  assert.ok(raw("https://example.com/pr/2").includes(" #2     \x1b[2mshop ·\x1b[22m \x1b[1mPushed after my review"), JSON.stringify(raw("https://example.com/pr/2")));
+});
+
+test("no row runs past a narrow list's edge: the author goes first, then the age, and the reason stays", () => {
+  const at = (width) => listRows(DEMO, DEMO_ARCHIVED, 0, "", true, width).filter(([kind]) => kind === "item").map((row) => plain(row.at(-1)));
+
+  for (const width of [32, 28]) assert.deepEqual(at(width).map((row) => row.length), at(width).map(() => width), `at ${width}`);
+  assert.ok(at(28).find((row) => row.includes("#1 ")).endsWith(" review"), at(28).join("\n"));
+  assert.ok(at(28).find((row) => row.includes("#10 ")).endsWith(" CI pending"), at(28).join("\n"));
+  assert.ok(at(32).find((row) => row.includes("#11 ")).endsWith(" in review 2w"), at(32).join("\n"));
+});

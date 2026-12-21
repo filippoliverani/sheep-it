@@ -1,13 +1,20 @@
 import { rowsOf, slugOf, projectOf, SOURCES } from "../../work/mods/work/data.js";
 import { problemsOf } from "../../work/mods/work/problems.js";
-import { dim, bold, fg, cut, pad, width as cells } from "../lib/ansi.mjs";
+import { dim, bold, fg, cut, pad, line, width as cells } from "../lib/ansi.mjs";
 
 const CI = { SUCCESS: ["✓", "green"], FAILURE: ["✗", "red"], ERROR: ["✗", "red"], PENDING: ["◌", "yellow"], EXPECTED: ["◌", "yellow"] };
+// A ticket's stage, before its status: a dash until it starts, then a dot. Neither is a ring, which says worktree (○) or pending (◌).
+const STAGE = { backlog: ["–", "dim"], todo: ["–", "dim"], started: ["•", "yellow"], done: ["•", "green"] };
 const REVIEW = { APPROVED: ["approved", "green"], CHANGES_REQUESTED: ["changes", "red"], REVIEW_REQUIRED: ["needs review", "dim"] };
 const ACCENT = "blue";
+// The key column: a ticket's key, or the number or branch mark of a row with no ticket, so every title starts on one column.
+const KEY_W = 9;
+// A list narrower than this has no room for that column on the rows under a ticket and outside one: they keep a short indent.
+const ROOMY = 48;
 
 const paint = (colour, text) => (colour === "dim" ? dim(text) : fg(colour)(text));
-const mark = (space, tree) => (space ? "●" : tree ? dim("○") : " ");
+// Where a row lives. Nothing when there is nothing to say, so every row's last mark ends on the list's right edge.
+const mark = (space, tree) => (space ? "●" : tree ? dim("○") : "");
 
 export function age(ms, now = Date.now()) {
   const s = (now - ms) / 1000;
@@ -16,25 +23,32 @@ export function age(ms, now = Date.now()) {
   return `${Math.floor(s / 3600)}h ago`;
 }
 
-function line(left, tail, width) {
-  return `${pad(left, Math.max(10, width - 1 - cells(tail)))} ${tail}`;
-}
+// A row's tail, fullest first: each next one drops the part before it, so the last part, the row's state, goes last.
+const tailsOf = (parts) => { const shown = parts.filter(Boolean); return shown.length ? shown.map((_, i) => shown.slice(i).join(" ")) : [""]; };
 
 function rowText(r, width) {
-  if (r.kind === "project") return dim(bold([r.title, r.key, r.count > 0 && String(r.count)].filter(Boolean).join(" ")));
+  if (r.kind === "project") {
+    const facts = [r.key, r.count > 0 && String(r.count)].filter(Boolean).join(" ");
+    return ` ${[bold(r.title), facts && dim(facts)].filter(Boolean).join(" ")}`;
+  }
   if (r.kind === "ticket") {
     const t = r.ticket;
     const lit = r.space ?? r.kids.find((k) => k.space)?.space ?? null;
-    const tail = [t.status && (r.listed ? t.status : dim(t.status)), !r.kids.length && mark(lit, null)].filter(Boolean).join(" ");
-    return line(` ${pad(fg(ACCENT)(t.key), 9)} ${t.summary}`, tail, width);
+    const stage = width >= ROOMY && STAGE[t.stage];
+    const tails = tailsOf([stage && paint(stage[1], stage[0]), t.status && (r.listed ? t.status : dim(t.status)), !r.kids.length && mark(lit, null)]);
+    return line(` ${pad(t.key, KEY_W)} ${t.summary}`, tails, width);
   }
   const p = r.pr;
   const ci = p && CI[p.ci];
   const review = p && REVIEW[p.review];
-  const label = r.child || !p ? slugOf((r.tree ?? p).branch) : `${p.repo.split("/").pop()} · ${p.title}`;
-  const head = p ? (p.draft ? dim : fg("green"))(`#${p.number}`) : dim("⎇");
-  const tail = [p?.linked && p.author && dim(cut(p.author, 16)), p?.draft && dim("draft"), review && paint(review[1], review[0]), ci && paint(ci[1], ci[0]), mark(r.space, r.tree)].filter(Boolean).join(" ");
-  return line(`${r.child ? "     " : " "}${head} ${label}`, tail, width);
+  // Colour is for state, so a number takes none. A row under a ticket hangs from the summary's column; one with no
+  // ticket puts its number or branch mark in the key column, its repo dim before the title.
+  const label = r.child || !p ? slugOf((r.tree ?? p).branch) : `${dim(`${p.repo.split("/").pop()} ·`)} ${p.title}`;
+  const head = p ? (p.draft ? dim(`#${p.number}`) : `#${p.number}`) : dim("⎇");
+  const roomy = width >= ROOMY;
+  const lead = r.child ? `${" ".repeat(roomy ? KEY_W + 2 : 5)}${head}` : ` ${roomy ? pad(head, KEY_W) : head}`;
+  const tails = tailsOf([p?.linked && p.author && dim(cut(p.author, 16)), p?.draft && dim("draft"), review && paint(review[1], review[0]), ci && paint(ci[1], ci[0]), mark(r.space, r.tree)]);
+  return line(`${lead} ${label}`, tails, width);
 }
 
 export function listRows(data, filter, scope, sp, ps, width = 72) {

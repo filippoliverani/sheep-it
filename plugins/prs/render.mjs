@@ -4,7 +4,7 @@ import { checksShown, commentsHeading, saidOf, folds, readable, visible } from "
 import { SOURCES } from "../../prs/mods/prs/data.js";
 import { problemsOf, waitOf } from "../../prs/mods/prs/problems.js";
 import { langOf, langNamed, tokens, hunkRows, segments } from "../../prs/mods/prs/code.js";
-import { dim, bold, fg, cut, pad, width as cells } from "../lib/ansi.mjs";
+import { dim, bold, fg, cut, pad, line, width as cells } from "../lib/ansi.mjs";
 
 const REASONS = {
   "review-requested": ["review", "blue"],
@@ -26,6 +26,8 @@ const REVIEW = { APPROVED: ["✓", "green"], CHANGES_REQUESTED: ["✗", "red"] }
 const SYNTAX = { keyword: "magenta", string: "green", comment: "dim", number: "red", constant: "yellow" };
 const ACCENT = "blue";
 const HUNK_LINES = 6;
+// What a row draws before its title: the changed dot, a space, the six cells of the number column, a space.
+const LEAD = 9;
 
 export const labelOf = (reason) => REASONS[reason]?.[0] ?? reason;
 const paint = (colour, text) => (colour === "dim" ? dim(text) : fg(colour)(text));
@@ -42,12 +44,16 @@ const ago = (iso) => { const a = ageOf(iso); return a === "now" ? "just now" : `
 function itemRow(i, since, archived, width) {
   const marked = !archived && changedSince(i, since);
   const [label, colour] = REASONS[i.reasons[0]] ?? [i.reasons[0], "dim"];
-  const tail = [!i.mine && dim(`by ${i.author}`), paint(archived ? "dim" : colour, label), i.group === "waiting" && dim(ageOf(i.updatedAt))].filter(Boolean).join(" ");
-  const title = `${i.repo.split("/").pop()} · ${i.title}`;
-  const number = (i.draft || archived ? dim : fg("green"))(`#${i.number}`);
-  const room = Math.max(10, width - 12 - cells(tail));
-  const shown = archived ? dim(title) : marked ? bold(title) : title;
-  return ["item", i.url, `  ${marked ? fg(ACCENT)("●") : " "} ${pad(number, 6)} ${pad(shown, room)} ${tail}`];
+  const by = !i.mine && dim(`by ${i.author}`);
+  const reason = paint(archived ? "dim" : colour, label);
+  const waited = i.group === "waiting" && dim(ageOf(i.updatedAt));
+  // Fullest first: a narrow list loses the author, then the age, and keeps the reason.
+  const tails = [[by, reason, waited], [reason, waited], [reason]].map((parts) => parts.filter(Boolean).join(" "));
+  // Colour is for state, so a number takes none; the repo is dim before the title it qualifies.
+  const repo = dim(`${i.repo.split("/").pop()} ·`);
+  const number = i.draft || archived ? dim(`#${i.number}`) : `#${i.number}`;
+  const title = archived ? dim(i.title) : marked ? bold(i.title) : i.title;
+  return ["item", i.url, line(`${marked ? fg(ACCENT)("●") : " "} ${pad(number, 6)} ${repo} ${title}`, tails, width, LEAD + 10)];
 }
 
 function section(rows, key, items, since, archived, width) {
@@ -55,7 +61,8 @@ function section(rows, key, items, since, archived, width) {
   const rank = (name) => (known.includes(name) ? known.indexOf(name) : known.length);
   const projects = [...new Set(items.map((i) => i.project))].sort((a, b) => rank(a) - rank(b));
   for (const name of projects) {
-    rows.push(["head", `p:${key}:${name}`, dim(` ${name}`)]);
+    // Three levels, each one step in: a group heading, a project line on the numbers' column, then the rows.
+    rows.push(["head", `p:${key}:${name}`, dim(`  ${name}`)]);
     const listed = items.filter((i) => i.project === name)
       .sort((a, b) => ORDER.indexOf(a.reasons[0]) - ORDER.indexOf(b.reasons[0]) || b.updatedAt.localeCompare(a.updatedAt));
     for (const item of listed) rows.push(itemRow(item, since, archived, width));

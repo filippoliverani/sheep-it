@@ -11,7 +11,8 @@ export function fg(name) {
   const index = COLOURS.indexOf(bright ? name.slice(7) : name);
   if (index < 0) throw new Error(`no terminal colour ${name}`);
   const code = (bright ? 90 : 30) + index;
-  return (text) => `\x1b[${code}m${text}\x1b[39m`;
+  // no-color.org: a NO_COLOR that is set and not empty takes the colour only; bold and dim stay.
+  return (text) => (process.env.NO_COLOR ? text : `\x1b[${code}m${text}\x1b[39m`);
 }
 
 function cellsOf(char) {
@@ -62,4 +63,11 @@ export function cut(text, cells) {
 export function pad(text, cells) {
   const shown = cut(text, cells);
   return shown + " ".repeat(Math.max(0, cells - width(shown)));
+}
+
+// A list row: its label, then a tail ending on the right edge. `tails` runs from the fullest to the barest. The first
+// that leaves the label `keep` cells is drawn; when none does, the barest takes the label's cells, and is cut last.
+export function line(left, tails, cells, keep = 10) {
+  const tail = tails.find((t) => cells - 1 - width(t) >= keep) ?? cut(tails.at(-1), Math.max(1, cells - 2));
+  return `${pad(left, Math.max(1, cells - 1 - width(tail)))} ${tail}`;
 }

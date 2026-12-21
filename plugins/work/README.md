@@ -1,6 +1,6 @@
 # Work (Herdr plugin)
 
-A popup listing your open tickets, grouped by project, each with the pull requests and worktrees whose branch or title names it, then the pull requests and worktrees that name no ticket of yours. A row with a workspace open on it is marked `●`, a worktree with no workspace `○`. The selected row is shown on the right: a ticket's facts, description and comments, or a pull request's repo, branch, review and CI. A look in the background puts `$ticket` on the sidebar row of each workspace whose worktree is on a ticket's branch.
+A popup listing your open tickets, grouped by project, each with the pull requests and worktrees whose branch or title names it, then the pull requests and worktrees that name no ticket of yours. A row with a workspace open on it is marked `●`, a worktree with no workspace `○`. Where the list is 48 cells or wider, a ticket's status follows a mark for its stage: `–` for backlog and to do, a yellow `•` for started, a green `•` for done. The selected row is shown on the right: a ticket's facts, description and comments, or a pull request's repo, branch, review and CI. A look in the background puts `$ticket` on the sidebar row of each workspace whose worktree is on a ticket's branch.
 
 It is the terminal version of the `work` mod in this repository and uses the mod's own files for loading and sorting, so both show the same list. Tickets come from Jira (through `acli`) and Linear, pull requests from GitHub (through `gh`), worktrees from `git` in the checkouts you list.
 
