@@ -197,19 +197,24 @@ export function startOf(name, { entry, ok = {}, redo = 0, number, now, readOnly,
 }
 
 // Moves a reused worktree to `head` when that loses nothing. Null when it is there now, else why it was left alone.
-export async function catchUp(git, { head, beside }) {
+// `pr` is the pull request's `branch` (`headRefName`) and `fork`: the fetch takes that branch from the worktree
+// branch's remote, never `branch.<b>.merge`, which is main for a branch made from main. A fork's `headRefName` names
+// no branch of that remote, so a fork's worktree fetches its upstream, the one `wt switch pr:N` set.
+export async function catchUp(git, { head, beside, pr }) {
   if (beside) return "another run is in it";
   const said = async (args) => { const r = await git(args); return r?.code === 0 ? r.stdout.trim() : null; };
   const branch = await said(["symbolic-ref", "-q", "--short", "HEAD"]);
   if (!branch) return "it has no branch checked out";
   if ((await said(["status", "--porcelain"])) !== "") return "it has uncommitted changes";
   const remote = await said(["config", `branch.${branch}.remote`]);
-  const merge = await said(["config", `branch.${branch}.merge`]);
+  const merge = pr.fork ? await said(["config", `branch.${branch}.merge`]) : `refs/heads/${pr.branch}`;
   if (!remote || !merge) return "its branch has no upstream";
-  const ahead = await said(["rev-list", "--count", "@{upstream}..HEAD"]);   // before the fetch
+  const pushed = pr.fork ? "@{upstream}" : `refs/remotes/${remote}/${pr.branch}`;
+  const ahead = await said(["rev-list", "--count", `${pushed}..HEAD`]);   // before the fetch
   if ((await said(["fetch", remote, merge])) === null) return "the fetch failed";
   const fits = (await git(["merge-base", "--is-ancestor", "HEAD", head]))?.code;   // 0 behind it, 1 diverged, else unknown commit
   if (fits !== 0 && fits !== 1) return "the fetch did not bring that commit";
+  if (fits === 1 && ahead === null) return `git cannot tell whether its commits were pushed: it never fetched ${pr.fork ? "its upstream" : pr.branch}`;
   if (fits === 1 && ahead !== "0") return "it has commits that were not pushed";
   await git(fits === 0 ? ["merge", "--ff-only", head] : ["reset", "--keep", head]);
   return (await said(["rev-parse", "HEAD"])) === head ? null : "git could not move it";

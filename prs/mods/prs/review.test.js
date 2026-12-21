@@ -349,17 +349,20 @@ function trio() {
   return { me, run, push, git, headOf: () => run(me, "rev-parse", "HEAD") };
 }
 
+// The pull request `trio` pushes: GitHub's `headRefName` and `isCrossRepository`.
+const FEAT = { branch: "feat", fork: false };
+
 test("a clean worktree behind the pull request is fast-forwarded to its head", async () => {
   const { push, git, headOf } = trio();
   const head = push("two\n");
-  assert.equal(await catchUp(git, { head, beside: false }), null);
+  assert.equal(await catchUp(git, { head, beside: false, pr: FEAT }), null);
   assert.equal(headOf(), head);
 });
 
 test("after a force-push a clean worktree with nothing unpushed is moved to the new head", async () => {
   const { push, git, headOf } = trio();
   const head = push("one, amended\n", "--amend");
-  assert.equal(await catchUp(git, { head, beside: false }), null);
+  assert.equal(await catchUp(git, { head, beside: false, pr: FEAT }), null);
   assert.equal(headOf(), head);
 });
 
@@ -368,7 +371,7 @@ test("a worktree with an untracked file is left where it is", async () => {
   const was = headOf();
   const head = push("two\n");
   writeFileSync(join(me, "notes.txt"), "mine\n");
-  assert.equal(await catchUp(git, { head, beside: false }), "it has uncommitted changes");
+  assert.equal(await catchUp(git, { head, beside: false, pr: FEAT }), "it has uncommitted changes");
   assert.equal(headOf(), was);
   assert.equal(readFileSync(join(me, "notes.txt"), "utf8"), "mine\n");
 });
@@ -378,7 +381,7 @@ test("a worktree with a commit that was never pushed is left where it is after a
   run(me, "commit", "-q", "--allow-empty", "-m", "mine");
   const mine = headOf();
   const head = push("one, amended\n", "--amend");
-  assert.equal(await catchUp(git, { head, beside: false }), "it has commits that were not pushed");
+  assert.equal(await catchUp(git, { head, beside: false, pr: FEAT }), "it has commits that were not pushed");
   assert.equal(headOf(), mine);
 });
 
@@ -386,6 +389,40 @@ test("a worktree another run is in is left where it is", async () => {
   const { push, git, headOf } = trio();
   const was = headOf();
   const head = push("two\n");
-  assert.equal(await catchUp(git, { head, beside: true }), "another run is in it");
+  assert.equal(await catchUp(git, { head, beside: true, pr: FEAT }), "another run is in it");
   assert.equal(headOf(), was);
+});
+
+// A worktree branch made from main tracks main, not the pull request's branch.
+test("a clean worktree whose branch tracks main is fast-forwarded from the pull request's branch", async () => {
+  const { me, run, push, git, headOf } = trio();
+  run(me, "branch", "-q", "--set-upstream-to=origin/main");
+  const head = push("two\n");
+  assert.equal(await catchUp(git, { head, beside: false, pr: FEAT }), null);
+  assert.equal(headOf(), head);
+});
+
+test("after a force-push a worktree whose branch tracks main, with nothing unpushed, is moved to the new head", async () => {
+  const { me, run, push, git, headOf } = trio();
+  run(me, "branch", "-q", "--set-upstream-to=origin/main");
+  const head = push("one, amended\n", "--amend");
+  assert.equal(await catchUp(git, { head, beside: false, pr: FEAT }), null);
+  assert.equal(headOf(), head);
+});
+
+test("after a force-push a worktree that never fetched the pull request's branch is left where it is, saying why", async () => {
+  const { me, run, push, git, headOf } = trio();
+  run(me, "branch", "-q", "--set-upstream-to=origin/main");
+  run(me, "update-ref", "-d", "refs/remotes/origin/feat");
+  const was = headOf();
+  const head = push("one, amended\n", "--amend");
+  assert.equal(await catchUp(git, { head, beside: false, pr: FEAT }), "git cannot tell whether its commits were pushed: it never fetched feat");
+  assert.equal(headOf(), was);
+});
+
+test("a fork's pull request catches up from the branch's upstream, never a branch of the same name", async () => {
+  const { push, git, headOf } = trio();
+  const head = push("two\n");
+  assert.equal(await catchUp(git, { head, beside: false, pr: { branch: "main", fork: true } }), null);
+  assert.equal(headOf(), head);
 });

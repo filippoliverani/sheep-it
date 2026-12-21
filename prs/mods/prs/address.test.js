@@ -179,14 +179,20 @@ test("a QA run and a fix run keep apart in a worktree, and QA starts beside a re
   for (const kind of ["review", "triage", "qa"]) assert.equal(runningBeside({ kind: "qa", worktree: "/wt/3", runs: [{ kind, status: "running", worktree: "/wt/3" }] }), null);
 });
 
-test("the push leases the head the fixes started from, on the branch's own remote", () => {
-  const upstream = { branch: "me/demo-3", remote: "origin", pushRemote: null, merge: "refs/heads/me/demo-3", expected: "c3c3c3c9" };
-  assert.deepEqual(pushArgsOf(upstream), { args: ["push", "--force-with-lease=refs/heads/me/demo-3:c3c3c3c9", "origin", "HEAD:refs/heads/me/demo-3"] });
-  assert.deepEqual(pushArgsOf({ ...upstream, pushRemote: "mine" }).args, ["push", "--force-with-lease=refs/heads/me/demo-3:c3c3c3c9", "mine", "HEAD:refs/heads/me/demo-3"]);
+test("the push leases the head the fixes started from, on the pull request's own branch", () => {
+  const upstream = { remote: "origin", pushRemote: null, prBranch: "me/demo-3", fork: false, expected: "c3c3c3c9" };
+  assert.deepEqual(pushArgsOf(upstream), { args: ["push", "--force-with-lease=refs/heads/me/demo-3:c3c3c3c9", "origin", "HEAD:refs/heads/me/demo-3"], to: "origin/me/demo-3" });
+  assert.deepEqual(pushArgsOf({ ...upstream, pushRemote: "mine" }), { args: ["push", "--force-with-lease=refs/heads/me/demo-3:c3c3c3c9", "mine", "HEAD:refs/heads/me/demo-3"], to: "mine/me/demo-3" });
 });
 
-test("a branch with no upstream is not pushed", () => {
-  assert.deepEqual(pushArgsOf({ branch: "me/demo-3", remote: null, pushRemote: null, merge: null, expected: "c3" }), { error: "The worktree's branch has no upstream: push it once from a terminal" });
+test("a branch that tracks main still pushes to the pull request's branch, never to main", () => {
+  assert.deepEqual(pushArgsOf({ remote: "origin", pushRemote: null, merge: "refs/heads/main", prBranch: "me/demo-3", fork: false, expected: "c3" }).args,
+    ["push", "--force-with-lease=refs/heads/me/demo-3:c3", "origin", "HEAD:refs/heads/me/demo-3"]);
+});
+
+test("a branch with no remote, or a fork with no push remote, is not pushed", () => {
+  assert.deepEqual(pushArgsOf({ remote: null, pushRemote: null, prBranch: "me/demo-3", fork: false, expected: "c3" }), { error: "The worktree's branch has no remote: push it once from a terminal" });
+  assert.deepEqual(pushArgsOf({ remote: "origin", pushRemote: null, prBranch: "main", fork: true, expected: "c3" }), { error: "The pull request comes from a fork and the worktree's branch has no push remote: push it from a terminal" });
 });
 
 test("review is re-requested from people whose latest review asks for changes or comments, not after an approval or a thread reply that follows it, never from me or a bot", () => {

@@ -131,14 +131,15 @@ test("the conversation comment quotes each answered review body and comment and 
   assert.equal(quoteOf("One\ntwo\n\nThree"), "> One\n> two");
 });
 
-const UPSTREAM = { branch: "me/demo-3", remote: "origin", pushRemote: null, merge: "refs/heads/me/demo-3" };
+const UPSTREAM = { remote: "origin", pushRemote: null };
+const PR = { branch: "me/demo-3", fork: false };
 const REVIEWERS = [{ author: { login: "alice", __typename: "User" }, state: "CHANGES_REQUESTED", submittedAt: "2026-12-01T10:30:00Z" },
   { author: { login: "review-bot", __typename: "Bot" }, state: "COMMENTED", submittedAt: "2026-12-01T09:00:00Z" }];
-const args = (over = {}) => ({ decisions: decisionsOf(TRIAGE, fresh), entry: fresh, index: fixIndex("ready"), report: REPORT, state: { head: "d4", dirty: false }, upstream: UPSTREAM, reviewers: REVIEWERS, me: "me", ...over });
+const args = (over = {}) => ({ decisions: decisionsOf(TRIAGE, fresh), entry: fresh, index: fixIndex("ready"), report: REPORT, state: { head: "d4", dirty: false }, upstream: UPSTREAM, pr: PR, reviewers: REVIEWERS, me: "me", ...over });
 
 test("skipped comments post nothing, replies go to their threads, review bodies are answered in one comment", () => {
   assert.deepEqual(submitOf(args()), {
-    push: { args: ["push", "--force-with-lease=refs/heads/me/demo-3:c3", "origin", "HEAD:refs/heads/me/demo-3"] },
+    push: { args: ["push", "--force-with-lease=refs/heads/me/demo-3:c3", "origin", "HEAD:refs/heads/me/demo-3"], to: "origin/me/demo-3" },
     replies: [
       { id: "c3", thread: "c3", body: "Not an N+1: `CartsController#index` preloads `items` (`carts_controller.rb:12`)." },
       { id: "c2", thread: "c2", body: "It raised. `total` is 0 for an empty cart now." },
@@ -155,7 +156,7 @@ test("a failed fix run, failing tests or a dirty worktree push and post nothing"
   assert.equal(submitOf(args({ report: { ...REPORT, tests: { ...REPORT.tests, passed: false } }, state: { head: "e5", dirty: false } })).warn, "Tests not run since HEAD moved from d4 to e5");
   assert.deepEqual(submitOf(args({ state: { head: "d4", dirty: true } })), { error: "The worktree has uncommitted changes: commit them in the session (t) first" });
   assert.deepEqual(submitOf(args({ state: { head: "c3", dirty: false } })), { error: "Nothing was committed for the comments set to Fix" });
-  assert.deepEqual(submitOf(args({ upstream: { ...UPSTREAM, remote: null, merge: null } })), { error: "The worktree's branch has no upstream: push it once from a terminal" });
+  assert.deepEqual(submitOf(args({ upstream: { ...UPSTREAM, remote: null } })), { error: "The worktree's branch has no remote: push it once from a terminal" });
 });
 
 test("a retry skips what already landed", () => {

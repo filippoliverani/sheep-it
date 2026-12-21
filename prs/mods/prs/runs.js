@@ -83,14 +83,14 @@ export async function worktreeState(path) {
   return { head: await headOf(path), dirty: status?.code !== 0 || Boolean(status.stdout.trim()), detached: branch?.code !== 0, rebasing };
 }
 
-// The branch checked out in `path` and where it pushes; each part null when git has none.
+// Where the branch checked out in `path` pushes; each part null when git has none.
 export async function upstreamOf(path) {
   const branch = (await out("git", ["rev-parse", "--abbrev-ref", "HEAD"], { cwd: path })).trim();
   const get = async (name) => {
     const r = await exec("git", ["config", `branch.${branch}.${name}`], { cwd: path }).catch(() => null);
     return r?.code === 0 ? r.stdout.trim() || null : null;
   };
-  return { branch, remote: await get("remote"), pushRemote: await get("pushRemote"), merge: await get("merge") };
+  return { remote: await get("remote"), pushRemote: await get("pushRemote") };
 }
 
 export async function diffSince(path, from) {

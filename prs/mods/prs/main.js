@@ -542,7 +542,7 @@ export default class Prs extends View {
     const at = await headOf(worktree);
     if (at !== head && !ok["review-tree"]) {
       const beside = this.runningEntries().some((r) => r?.status === "running" && r.worktree === worktree);
-      const left = await catchUp(gitIn(worktree), { head, beside });
+      const left = await catchUp(gitIn(worktree), { head, beside, pr: item });
       if (left) {
         ask("review-tree", `The worktree is at ${String(at).slice(0, 7)}, the pull request at ${head.slice(0, 7)}: ${left}`);
         return false;

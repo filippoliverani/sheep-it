@@ -6,7 +6,7 @@ import { v_flex, h_flex, ScrollHandle, TextareaState } from "gpui-base";
 import { shared, setShared, notify, run, spaces, panes, exec, readTextFile } from "herdr";
 import { config } from "./settings.js";
 import { fill, spanOf, plural } from "./review.js";
-import { triageOf, fixOf, short, replies, DEMO_ADDRESS, DEMO_COMMENTS, DEMO_TRIAGE, DEMO_FIX, DEMO_FIX_PATCH } from "./address.js";
+import { triageOf, fixOf, pushArgsOf, short, replies, DEMO_ADDRESS, DEMO_COMMENTS, DEMO_TRIAGE, DEMO_FIX, DEMO_FIX_PATCH } from "./address.js";
 import { decisionsOf, chose, canChoose, CHOICES, STARTED, bare, outlineOf, tallyOf, stageOf, discardableOf, stepsOf, startOf, plansOf, submitOf, answersFor } from "./answers.js";
 import { runFiles, worktreeState, upstreamOf, diffSince, resetTo, push, postComment, requestReviews, addressInput, commitsSince } from "./runs.js";
 import { itemOf } from "./review-view.js";
@@ -57,7 +57,7 @@ export class Address {
         this.patch = DEMO_FIX_PATCH;
       }
       this.state = { head: this.index.fixed ?? this.index.head, dirty: false };
-      this.upstream = { branch: this.item.branch, remote: "origin", pushRemote: null, merge: `refs/heads/${this.item.branch}` };
+      this.upstream = { remote: "origin", pushRemote: null };
       this.reviewers = [{ author: { login: "alice", __typename: "User" }, state: "CHANGES_REQUESTED", submittedAt: "2026-12-01T10:30:00Z" },
         { author: { login: "review-bot", __typename: "Bot" }, state: "COMMENTED", submittedAt: "2026-12-01T09:00:00Z" }];
       return this.pick(this.wanted ?? this.opening());
@@ -344,7 +344,7 @@ export class Address {
 
   submitArgs() {
     return { decisions: this.decisions(), entry: this.mine, index: this.index, report: this.report, state: this.state ?? { head: null, dirty: true },
-      upstream: this.upstream ?? {}, reviewers: this.reviewers, me: this.demo ? "me" : shared("prs.data")?.me ?? "" };
+      upstream: this.upstream ?? {}, pr: this.item, reviewers: this.reviewers, me: this.demo ? "me" : shared("prs.data")?.me ?? "" };
   }
 
   // The first ⏎ on the pinned row asks; the second starts the fix run or Submit.
@@ -530,8 +530,7 @@ export class Address {
   }
 
   pushTarget() {
-    const u = this.upstream ?? {};
-    return `${u.pushRemote || u.remote || "origin"}/${String(u.merge ?? "").replace(/^refs\/heads\//, "") || u.branch || this.item.branch}`;
+    return pushArgsOf({ ...this.upstream, prBranch: this.item.branch, fork: this.item.fork, expected: "" }).to ?? this.item.branch;
   }
 
   render(t) {

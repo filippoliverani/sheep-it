@@ -135,7 +135,7 @@ export function conversationOf(decisions) {
 
 // What Submit sends, step by step, minus what already landed; or why it cannot run.
 // `index` is the prs.address entry (the fix run, or the triage in a reply-only round), `state` the worktree's.
-export function submitOf({ decisions, entry, index, report, state, upstream, reviewers, me }) {
+export function submitOf({ decisions, entry, index, report, state, upstream, pr, reviewers, me }) {
   const sent = entry.submitted ?? null;
   const fixing = decisions.some((d) => d.choice === "fix");
   if (index.kind === "fix" && index.status === "failed") return { error: "The fix run failed: nothing can be pushed" };
@@ -144,7 +144,7 @@ export function submitOf({ decisions, entry, index, report, state, upstream, rev
   if (fixing && state.head === index.head) return { error: "Nothing was committed for the comments set to Fix" };
   let push = null;
   if (fixing && !sent?.pushed) {
-    const got = pushArgsOf({ ...upstream, expected: index.head });
+    const got = pushArgsOf({ ...upstream, prBranch: pr.branch, fork: pr.fork, expected: index.head });
     if (got.error) return { error: got.error };
     push = got;
   }

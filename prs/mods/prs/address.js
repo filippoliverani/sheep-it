@@ -106,10 +106,14 @@ export function blockedOf({ kind, rebasing, detached, dirty, at, head, worktree,
   return runningBeside({ kind, worktree, runs });
 }
 
-// The force-push, as git's argv: leased on the exact commit the fixes started from, to the branch's own upstream.
-export function pushArgsOf({ remote, pushRemote, merge, expected }) {
-  if (!remote || !merge) return { error: "The worktree's branch has no upstream: push it once from a terminal" };
-  return { args: ["push", `--force-with-lease=${merge}:${expected}`, pushRemote || remote, `HEAD:${merge}`] };
+// The force-push, as git's argv: leased on the exact commit the fixes started from, to the pull request's head branch
+// as GitHub names it. Never the local branch's upstream: a branch made from main tracks main.
+export function pushArgsOf({ remote, pushRemote, prBranch, fork, expected }) {
+  if (!remote && !pushRemote) return { error: "The worktree's branch has no remote: push it once from a terminal" };
+  if (fork && !pushRemote) return { error: "The pull request comes from a fork and the worktree's branch has no push remote: push it from a terminal" };
+  const ref = `refs/heads/${prBranch}`;
+  const to = pushRemote || remote;
+  return { args: ["push", `--force-with-lease=${ref}:${expected}`, to, `HEAD:${ref}`], to: `${to}/${prBranch}` };
 }
 
 // Whom Submit asks to review again: each person whose latest sent review asks for changes or comments.
