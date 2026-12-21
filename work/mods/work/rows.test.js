@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { keyFinder, patternOf, slugOf, rowsOf, rowAt, landingAt, filterOf, scopesOf, scopeFor, jump, repoFor, ticketsOf, missing, projectsFrom, linkedTo, repoSlugOf, freshLook } from "./rows.js";
+import { keyFinder, patternOf, slugOf, rowsOf, rowAt, landingAt, filterOf, scopesOf, scopeFor, jump, repoFor, ticketsOf, missing, projectsFrom, linkedTo, repoSlugOf, freshLook, nestedNumbers } from "./rows.js";
 
 const keyIn = keyFinder("ABC-\\d+");
 
@@ -404,4 +404,8 @@ test("a look made with other trackers, or the same in another order, is not used
   assert.equal(freshLook(look, [{ name: "Linear" }, { name: "Jira" }]), null);
   assert.equal(freshLook(look, [{ name: "Jira" }]), null);
   assert.equal(freshLook({ ...look, v: 2 }, [{ name: "Jira" }, { name: "Linear" }]), null);
+});
+
+test("the number column under a ticket counts only the pull requests listed under one", () => {
+  assert.deepEqual(nestedNumbers({ ...DATA, prs: [...DATA.prs, pr(12345)] }), [7, 10]);
 });

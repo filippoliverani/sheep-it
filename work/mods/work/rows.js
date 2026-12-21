@@ -192,3 +192,11 @@ export function landingAt(rows, at, final) {
   const id = rowAt(rows, at);
   return id || final ? { id } : null;
 }
+
+// The numbers of the pull requests listed under a ticket, as `rowsOf` nests them: the ones whose ticket is in a listed
+// project. A pull request with no ticket sits in the key column and does not count.
+export function nestedNumbers(data) {
+  const listed = new Set((data.projects ?? []).map((p) => p.key));
+  const keys = new Set(data.tickets.filter((t) => listed.has(t.project)).map((t) => t.key));
+  return data.prs.filter((p) => keys.has(p.key)).map((p) => p.number);
+}

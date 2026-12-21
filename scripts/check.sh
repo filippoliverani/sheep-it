@@ -35,6 +35,8 @@ cmp prs/mods/prs/trees.js work/mods/work/trees.js || status=1
 cmp prs/mods/prs/trees.test.js work/mods/work/trees.test.js || status=1
 cmp prs/mods/prs/plain.js work/mods/work/plain.js || status=1
 cmp prs/mods/prs/plain.test.js work/mods/work/plain.test.js || status=1
+cmp prs/mods/prs/numbers.js work/mods/work/numbers.js || status=1
+cmp prs/mods/prs/numbers.test.js work/mods/work/numbers.test.js || status=1
 
 git ls-files '*.js' '*.mjs' | xargs -n 1 node --check || status=1
 

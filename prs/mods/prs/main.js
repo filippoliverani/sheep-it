@@ -15,6 +15,7 @@ import { Checks } from "./checks-view.js";
 import { failedOf, MARKS } from "./checks.js";
 import { load, detail, reply, resolve, approve, merge, worktreeFor, spaceAt, treesOf, SOURCES, DEMO, DEMO_DETAIL, DEMO_ARCHIVED } from "./data.js";
 import { ageOf, alertsOf, unreadOf, matching, tokenOf, urlFor, stamped, changedSince, whatChanged, nextChanged, pillSays, archivedNow, apart, toggled, diffOf, showing, itemAt } from "./needs.js";
+import { numberWidth } from "./numbers.js";
 import { afterRefresh, checksShown, carried, due, stampOf, commentsHeading, commentIds, saidOf, folds, foldLabel, toggledAll } from "./details.js";
 import { problemsOf, loudest, waitOf } from "./problems.js";
 import { langOf, langNamed, tokens, hunkRows, segments } from "./code.js";
@@ -374,8 +375,8 @@ export default class Prs extends View {
     const known = config.projects.map((p) => p.name);
     const rank = (name) => (known.includes(name) ? known.indexOf(name) : known.length);
     const projects = [...new Set(items.map((i) => i.project))].sort((a, b) => rank(a) - rank(b));
-    for (const name of projects) {
-      out.push({ kind: "project", id: `p:${key}:${name}`, name });
+    for (const [k, name] of projects.entries()) {
+      out.push({ kind: "project", id: `p:${key}:${name}`, name, lead: k === 0 });
       const listed = items.filter((i) => i.project === name)
         .sort((a, b) => ORDER.indexOf(a.reasons[0]) - ORDER.indexOf(b.reasons[0]) || b.updatedAt.localeCompare(a.updatedAt));
       for (const item of listed) out.push({ kind: "item", id: item.url, item, ...extra });
@@ -984,9 +985,9 @@ export default class Prs extends View {
     this.showArchived = !this.showArchived;
   }
 
-  row(r, t, on, first = false) {
+  row(r, t, on, first = false, numberW = 32) {
     // Three levels, each on its own edge: a group heading at the row's edge with room above it, a project line on the
-    // numbers' edge, then the rows.
+    // numbers' edge with a little room above it after another project's rows, then the rows.
     if (r.kind === "head") {
       return h_flex().id(r.id).h(first ? 26 : 38).flex_none().px(12).pt(first ? 6 : 18).gap(6).items_center().text_size(11).font_semibold().text_color(t.dim)
         .child(div().text_color(t.muted).child(r.title)).child(div().text_color(t.dim).child(String(r.count)))
@@ -995,7 +996,7 @@ export default class Prs extends View {
           .on_click((_e, cx) => { this.fold(); cx.notify(); }).child(r.fold ?? "")));
     }
     if (r.kind === "project") {
-      return h_flex().id(r.id).h(22).flex_none().pl(26).pr(12).items_center().text_size(11).text_color(t.dim).child(r.name);
+      return h_flex().id(r.id).h(r.lead ? 22 : 30).flex_none().pt(r.lead ? 0 : 8).pl(26).pr(12).items_center().text_size(11).text_color(t.dim).child(r.name);
     }
     const i = r.item;
     const [label, color] = REASONS[i.reasons[0]] ?? [i.reasons[0], "dim"];
@@ -1014,7 +1015,7 @@ export default class Prs extends View {
       .when(marked, (el) => el.tooltip(whatChanged(i, (r) => REASONS[r]?.[0] ?? r)))
       .when(Boolean(r.archived), (el) => el.tooltip("Archived: hidden until something changes"))
       .child(div().w(6).flex_none().when(marked, (el) => el.child(div().size(6).rounded_full().bg(t.accent))))
-      .child(div().flex_none().min_w(32).whitespace_nowrap().text_color(i.draft || r.archived ? t.dim : t.muted).child(`#${i.number}`))
+      .child(div().flex_none().min_w(numberW).whitespace_nowrap().text_color(i.draft || r.archived ? t.dim : t.muted).child(`#${i.number}`))
       .child(h_flex().flex_1().min_w(0).gap(4).items_center()
         .child(div().flex_none().text_color(t.dim).child(`${i.repo.split("/").pop()} ·`))
         .child(div().flex_1().min_w(0).truncate().text_color(r.archived ? t.dim : marked || on ? t.foreground : t.muted).child(i.title)))
@@ -1411,6 +1412,8 @@ export default class Prs extends View {
     const rows = this.rows();
     const pick = rows.filter((r) => r.kind === "item");
     const sel = pick.find((r) => r.id === this.sel) ?? (this.alone && !this.demo ? null : pick[0]) ?? null;
+    // From every listed number, not only the shown ones, so filtering does not move the titles.
+    const numberW = numberWidth((this.data()?.items ?? []).map((i) => i.number));
     if (!this.revealed && sel && sel.id === this.sel) {
       this.revealed = true;
       this.scroll.scroll_to_item(rows.indexOf(sel));
@@ -1438,7 +1441,7 @@ export default class Prs extends View {
           .when(Boolean(this.data()?.errors?.length), (el) => el.child(this.problems(t)))
           .child(v_flex().id("prs-list").flex_1().min_h(0).pt(4).pb(8).overflow_y_scrollbar().track_scroll(this.scroll)
             .when(!rows.length && Boolean(this.filter.trim()), (el) => el.child(div().p(14).text_color(t.dim).child(`Nothing matches “${this.filter.trim()}”.`)))
-            .children(rows.map((r, n) => this.row(r, t, r === sel, n === 0))))))
+            .children(rows.map((r, n) => this.row(r, t, r === sel, n === 0, numberW))))))
         .child(this.detail(sel, t)))
       .child(this.keyFooter(t, typeof said === "string" ? { text: said, warn: this.discarding } : null, typeof said === "string" ? [] : said, this.checks.shown(sel?.item) ? "back" : "close"));
   }

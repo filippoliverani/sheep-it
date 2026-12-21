@@ -5,7 +5,8 @@ import { config, configure } from "./settings.js";
 import { problemsOf } from "./problems.js";
 import { when } from "./comments.js";
 import { html } from "./plain.js";
-import { SOURCES, load, fresh, rowsOf, landingAt, scopesOf, scopeFor, jump, repoFor, ticketDetail, slugOf, keyIn, worktreeFor, spaceAt, projectOf, trackerOf, DEMO, DEMO_DETAIL, DEMO_TRACKERS } from "./data.js";
+import { numberWidth } from "./numbers.js";
+import { SOURCES, load, fresh, rowsOf, landingAt, scopesOf, scopeFor, jump, repoFor, ticketDetail, slugOf, nestedNumbers, keyIn, worktreeFor, spaceAt, projectOf, trackerOf, DEMO, DEMO_DETAIL, DEMO_TRACKERS } from "./data.js";
 
 const CI = { SUCCESS: ["✓", "ansi2"], FAILURE: ["✗", "ansi1"], ERROR: ["✗", "ansi1"], PENDING: ["◌", "ansi3"], EXPECTED: ["◌", "ansi3"] };
 // A ticket's stage, before its status: a dash until it starts, then a dot. Neither is a ring, which says worktree (○) or pending (◌).
@@ -358,7 +359,7 @@ export default class Work extends View {
     return div().flex_none().text_color(row.space ? (row.space.active ? t.foreground : t.accent) : t.dim).child(row.space ? "●" : "○");
   }
 
-  row(r, t, on, first = false) {
+  row(r, t, on, first, numberW) {
     if (r.kind === "project") {
       const mark = this.brand(r.tracker, 11, t.dim);
       return h_flex().id(r.id).h(first ? 26 : 32).flex_none().px(12).pt(first ? 6 : 12).gap(6).items_center().text_size(11).font_semibold().text_color(t.dim)
@@ -395,14 +396,15 @@ export default class Work extends View {
     const review = p && REVIEW[p.review];
     // A pull request or worktree under a ticket hangs from the ticket's summary, in the muted colour (in the side panel
     // by Herdr's sidebar indent, 22px, to leave the branch name room); one standing alone puts its number or branch mark
-    // in the key column and its title in the foreground, its repo dim before it.
+    // in the key column and its title in the foreground, its repo dim before it. Under a ticket the number or branch mark
+    // sits in a column as wide as the widest number, so the branch names start on one edge.
     const nested = Boolean(r.child) && !this.alone;
     const alone = !r.child && !this.alone;
     const repo = !r.child && p ? p.repo.split("/").pop() : null;
     const id = p ? div().text_color(p.draft ? t.dim : t.muted).child(`#${p.number}`) : svg("mods/work/branch.svg").size(12).text_color(t.dim);
     const mark = this.mark(r, t);
     return base.h(26).when(nested, (el) => el.pl(8 + (this.panel ? 22 : KEY_W + 8)))
-      .child(alone ? div().flex_none().min_w(KEY_W).child(id) : id.flex_none())
+      .child(alone ? div().flex_none().min_w(KEY_W).child(id) : div().flex_none().min_w(numberW).child(id))
       .child(h_flex().flex_1().min_w(0).gap(4).items_center()
         .when(Boolean(repo), (el) => el.child(div().flex_none().text_color(t.dim).child(`${repo} ·`)))
         .child(div().flex_1().min_w(0).truncate().text_color(on || (alone && !p?.draft) ? t.foreground : t.muted).child(r.child || !p ? slugOf((r.tree ?? p).branch) : p.title)))
@@ -477,7 +479,7 @@ export default class Work extends View {
         .child(div().text_size(11.5).text_color(t.dim).child("Move to"))
         .children(moves.map((s, i) => this.button(`act-move-${i}`, this.confirm?.key === row.ticket.key && this.confirm.status === s ? `Confirm ${s}` : s, t, (cx) => this.arm(row.ticket, s, cx))))))
       .when(this.alone && row.kind === "ticket" && row.kids.length > 0, (el) => el.child(v_flex().flex_none().py(4).rounded(8).border_1().border_color(t.border)
-        .children(row.kids.map((k) => this.row(k, t, false)))))
+        .children(row.kids.map((k) => this.row(k, t, false, false, this.numberW())))))
       .child(v_flex().id("work-body").flex_1().min_h(0).gap(10).overflow_y_scrollbar().text_size(12.5).text_color(t.foreground)
         .when(Boolean(d.loading), (el) => el.child(div().flex_none().text_color(t.dim).child("Loading…")))
         .when(Boolean(d.error), (el) => el.child(div().flex_none().text_color(t.ansi1).child(this.plain(`sel-error-${row.id}`, `Could not load this ticket: ${String(d.error).split("\n")[0]} · ${cmd()}R tries again`, t.ansi1))))
@@ -555,9 +557,17 @@ export default class Work extends View {
     return div().p(14).text_color(t.dim).child(text);
   }
 
+  // The number column under a ticket, from every number listed under one, not only the shown ones, so filtering does
+  // not move the branch names.
+  numberW() {
+    const d = this.data();
+    return numberWidth(d ? nestedNumbers(d) : []);
+  }
+
   list(rows, sel, t) {
+    const numberW = this.numberW();
     return v_flex().id("work-list").flex_1().min_h(0).pb(8).overflow_y_scrollbar().track_scroll(this.scroll)
-      .children(rows.map((r, i) => this.row(r, t, r === sel, i === 0)));
+      .children(rows.map((r, i) => this.row(r, t, r === sel, i === 0, numberW)));
   }
 
   render(cx) {
