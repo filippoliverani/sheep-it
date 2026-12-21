@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { afterRefresh, checksShown, stampOf, carried, due, newestFirst, commentsHeading, commentIds, deploymentOf, web, conversation, saidOf, folds, foldLabel, toggledAll, readable, visible } from "./details.js";
+import { afterRefresh, checksShown, stampOf, carried, due, newestFirst, commentsHeading, commentIds, deploymentOf, web, conversation, saidOf, folds, foldLabel, toggledAll, readable, visible, quoteOf, spotAt, spotsCount, quoteReplyOf, answered } from "./details.js";
 
 test("a forced refresh drops a failed and a fetched detail, and keeps one still loading", () => {
   const details = {
@@ -290,4 +290,44 @@ test("a person's text loses its hidden comments and nothing else", () => {
   );
   assert.equal(visible("a <!-- open"), "a <!-- open");
   assert.equal(visible(null), "");
+});
+
+test("a quote is the first paragraph of a comment, cut at 300 characters", () => {
+  assert.equal(quoteOf(`${"a".repeat(310)}\nsecond line\n\nNext paragraph.`), `> ${"a".repeat(300)}…`);
+  assert.equal(quoteOf("One\ntwo\n\nThree"), "> One\n> two");
+});
+
+const BOB = { author: "bob", at: "2026-12-01T11:00:00Z", body: "Green on my side.", bot: false };
+const ALICE = { author: "alice", at: "2026-12-01T10:30:00Z", state: "CHANGES_REQUESTED", body: "The refund path needs a test before this merges.", bot: false };
+
+test("the cursor walks the threads, then the comments newest first", () => {
+  const t1 = { id: "t1" };
+  const t2 = { id: "t2" };
+  const d = { threads: [t1, t2], comments: [BOB, ALICE] };
+  assert.equal(spotsCount(d), 4);
+  assert.deepEqual(spotAt(d, 1), { kind: "thread", thread: t2 });
+  assert.deepEqual(spotAt(d, 2), { kind: "comment", comment: BOB, id: "2026-12-01T11:00:00Z-bob" });
+  assert.equal(spotAt(d, 4), null);
+});
+
+test("with no threads the cursor starts on the newest comment", () => {
+  assert.equal(spotAt({ threads: [], comments: [BOB] }, 0).kind, "comment");
+});
+
+test("a quote reply quotes a person's first paragraph and leaves a line to write on", () => {
+  assert.equal(quoteReplyOf({ body: "Looks close.<!-- x -->\n\nSecond.", bot: false }), "> Looks close.\n\n");
+});
+
+test("a quote reply quotes a folded bot entry's gist, never its markup", () => {
+  const body = "<!-- generated:v1 -->\n> [!NOTE]\n> **2 actionable comments inline**\n\n<details>\n<summary>Prompt for agents</summary>\n\nIn `app/models/order.rb`, cover the refund path with a spec.\n</details>\n\n<sub>Comment `@review-bot help` to list the commands.</sub>";
+  const [entry] = conversation({ reviews: [{ author: "review-bot", at: "2026-12-01T09:30:00Z", state: "COMMENTED", bot: true, body }] }).comments;
+  assert.equal(quoteReplyOf(entry), "> 2 actionable comments inline\n\n");
+  assert.equal(quoteReplyOf({ body: "<!-- only -->", bot: true }), "");
+});
+
+test("a reply with nothing under the quote says nothing", () => {
+  assert.equal(answered("> Looks close.\n\n"), false);
+  assert.equal(answered("  >a\n>b"), false);
+  assert.equal(answered("> Looks close.\n\nAdded the test."), true);
+  assert.equal(answered("No quote at all"), true);
 });

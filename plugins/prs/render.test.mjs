@@ -2,7 +2,7 @@ import "../lib/register.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 
-const { listRows, detailText } = await import("./render.mjs");
+const { listRows, detailText, zoneRows } = await import("./render.mjs");
 const { DEMO, DEMO_ARCHIVED, DEMO_DETAIL } = await import("../../prs/mods/prs/data.js");
 
 const plain = (text) => text.replace(/\x1b\[[0-9;]*m/g, "");
@@ -124,4 +124,25 @@ test("no row runs past a narrow list's edge: the author goes first, then the age
   assert.ok(at(28).find((row) => row.includes("#1 ")).endsWith(" review"), at(28).join("\n"));
   assert.ok(at(28).find((row) => row.includes("#10 ")).endsWith(" CI pending"), at(28).join("\n"));
   assert.ok(at(32).find((row) => row.includes("#11 ")).endsWith(" in review 2w"), at(32).join("\n"));
+});
+
+test("a short bot comment's row shows its text, not its tags", () => {
+  const detail = { threads: [], comments: [{ author: "ci-bot", bot: true, at: "2026-12-01T10:00:00Z", body: "<details><summary>Looks good</summary>\nok</details>" }] };
+  const [[, , text]] = zoneRows(detail, 80);
+
+  assert.match(plain(text), /ci-bot.*Looks good/);
+  assert.doesNotMatch(plain(text), /<details>/);
+});
+
+test("the comments zone lists the threads, then each comment with its author and verb", () => {
+  const rows = zoneRows(DEMO_DETAIL, 80).map(([kind, id, text]) => [kind, id, plain(text)]);
+
+  assert.equal(rows.length, 7);
+  assert.deepEqual(rows.map(([kind]) => kind), ["thread", "thread", "thread", "comment", "comment", "comment", "comment"]);
+  assert.equal(rows[3][1], "2026-12-01T11:00:00Z-bob");
+  assert.ok(rows[3][2].startsWith("  bob commented "), rows[3][2]);
+  assert.match(rows[3][2], /Green on my side\./);
+  assert.match(rows[5][2], /review-bot \(bot\) reviewed/);
+  assert.match(rows[5][2], /2 actionable comments inline/);
+  assert.doesNotMatch(rows[5][2], /<!--/);
 });

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { triageOf, DEMO_COMMENTS, DEMO_TRIAGE } from "./address.js";
-import { prefillOf, decisionsOf, chose, canChoose, outlineOf, tallyOf, stageOf, discardableOf, stepsOf, startOf, plansOf, quoteOf, conversationOf, submitOf, answersFor } from "./answers.js";
+import { prefillOf, decisionsOf, chose, canChoose, outlineOf, tallyOf, stageOf, discardableOf, stepsOf, startOf, plansOf, conversationOf, submitOf, answersFor } from "./answers.js";
 
 // The demo triage: c1 and c2 confirmed with a plan, c3 refuted, c4 unproven with a plan (a review body), c5 a bot notice.
 const TRIAGE = triageOf({ code: "0", stdout: JSON.stringify(DEMO_TRIAGE), stderr: "", out: null }, DEMO_COMMENTS).triage;
@@ -127,8 +127,6 @@ test("the conversation comment quotes each answered review body and comment and 
   const both = chose(chose(fresh, "c5", { choice: "reply" }), "c5", { reply: "Thanks." });
   assert.equal(conversationOf(decisionsOf(TRIAGE, both)).split("\n\n").length, 4);
   assert.equal(conversationOf(decisionsOf(TRIAGE, chose(fresh, "c4", { choice: "skip" }))), null);
-  assert.equal(quoteOf(`${"a".repeat(310)}\nsecond line\n\nNext paragraph.`), `> ${"a".repeat(300)}…`);
-  assert.equal(quoteOf("One\ntwo\n\nThree"), "> One\n> two");
 });
 
 const UPSTREAM = { remote: "origin", pushRemote: null };

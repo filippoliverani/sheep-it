@@ -68,6 +68,13 @@ export function commentsHeading({ comments = [], commentsTotal = comments.length
   return `Comments (${comments.length}) · newest first`;
 }
 
+// The first paragraph of a comment as a Markdown quote, cut at 300 characters.
+export function quoteOf(body) {
+  const first = String(body ?? "").trim().split(/\n\s*\n/)[0];
+  const cut = first.length > 300 ? `${first.slice(0, 300)}…` : first;
+  return cut.split("\n").map((l) => `> ${l}`).join("\n");
+}
+
 const SAID = { APPROVED: "approved", CHANGES_REQUESTED: "requested changes", COMMENTED: "reviewed", DISMISSED: "reviewed, since dismissed" };
 
 export const saidOf = (entry) => (entry?.state ? SAID[entry.state] ?? "reviewed" : "commented");
@@ -129,3 +136,23 @@ export function toggledAll(open, keys) {
   if (!keys.length) return new Set(open);
   return keys.every((k) => open.has(k)) ? new Set([...open].filter((k) => !keys.includes(k))) : new Set([...open, ...keys]);
 }
+
+// One cursor over everything a reply can go to, in the order drawn: the review threads, then the comments newest first.
+export const spotsCount = (d) => (d?.threads?.length ?? 0) + (d?.comments?.length ?? 0);
+
+export function spotAt(d, n) {
+  const threads = d?.threads ?? [];
+  if (n >= 0 && n < threads.length) return { kind: "thread", thread: threads[n] };
+  const m = n - threads.length;
+  const comments = d?.comments ?? [];
+  return m >= 0 && m < comments.length ? { kind: "comment", comment: comments[m], id: commentIds(comments)[m] } : null;
+}
+
+// A folded bot entry quotes its gist: its readable text still carries `> [!NOTE]`, which would quote as `> > [!NOTE]`.
+export function quoteReplyOf(entry) {
+  const text = folds(entry) ? entry.gist : entry.bot ? readable(entry.body) : visible(entry.body);
+  return text.trim() ? `${quoteOf(text)}\n\n` : "";
+}
+
+// Whether a quote reply says anything: some line that is not blank and not part of a quote.
+export const answered = (body) => String(body ?? "").split("\n").some((l) => l.trim() && !l.trimStart().startsWith(">"));

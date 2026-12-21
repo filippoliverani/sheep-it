@@ -1,6 +1,6 @@
 import { config } from "../../prs/mods/prs/settings.js";
 import { apart, matching, changedSince, whatChanged, ageOf } from "../../prs/mods/prs/needs.js";
-import { checksShown, commentsHeading, saidOf, folds, readable, visible } from "../../prs/mods/prs/details.js";
+import { checksShown, commentsHeading, commentIds, saidOf, folds, readable, visible } from "../../prs/mods/prs/details.js";
 import { SOURCES } from "../../prs/mods/prs/data.js";
 import { problemsOf, waitOf } from "../../prs/mods/prs/problems.js";
 import { langOf, langNamed, tokens, hunkRows, segments } from "../../prs/mods/prs/code.js";
@@ -159,6 +159,8 @@ function card(th, width, full = false) {
   return lines;
 }
 
+const titleOf = (item) => `${bold(item.title)} ${dim(`#${item.number}`)}`;
+
 const described = (body, width) => {
   const lines = prose(body ?? "", width);
   return lines.length ? lines : prose("No description.", width);
@@ -168,7 +170,7 @@ export function detailText(item, detail, width = 80, { since = 0, archived = fal
   const d = detail ?? {};
   const name = (text) => fg(ACCENT)(text);
   const lines = [
-    `${bold(item.title)} ${dim(`#${item.number}`)}`,
+    titleOf(item),
     [item.draft ? dim("Draft") : fg("green")("Open"), bold(item.author), "wants to merge into", d.base && `${name(d.base)} from`, name(item.branch), dim(`· ${item.repo}`), d.facts && dim(`· ${d.facts}`)].filter(Boolean).join(" "),
     [
       ...item.reasons.map((r) => paint(REASONS[r]?.[1] ?? "dim", labelOf(r))),
@@ -184,19 +186,26 @@ export function detailText(item, detail, width = 80, { since = 0, archived = fal
   if (d.facts) lines.push(rule(`${bold(item.author)} ${dim("opened this pull request")}`, width), ...described(d.body, width), "");
   for (const th of d.threads ?? []) lines.push(...card(th, width), "");
   if (commentsHeading(d)) lines.push(dim(commentsHeading(d)), "");
-  for (const c of d.comments ?? []) {
-    const mark = REVIEW[c.state];
-    const head = [bold(c.author || "ghost"), c.bot && dim("(bot)"), mark && paint(mark[1], mark[0]), dim(`${saidOf(c)} ${ago(c.at)}`)].filter(Boolean).join(" ");
-    lines.push(rule(head, width));
-    if (folds(c) && !expanded) lines.push(cut(`  ${[c.gist, dim(`${c.lines} lines`)].filter(Boolean).join(dim(" · "))}`, width));
-    else lines.push(...prose(c.body ?? "", width, null, "  ", c.bot ? readable : visible));
-    lines.push("");
-  }
+  for (const c of d.comments ?? []) lines.push(...entryLines(c, width, expanded), "");
   return lines.join("\n");
 }
 
-export function threadRows(detail, width = 72) {
-  return (detail?.threads ?? []).map((th) => {
+// Who said it and how, as a comment's row and its rule line both start.
+function byline(c) {
+  const mark = REVIEW[c.state];
+  return [bold(c.author || "ghost"), c.bot && dim("(bot)"), mark && paint(mark[1], mark[0]), dim(`${saidOf(c)} ${ago(c.at)}`)].filter(Boolean).join(" ");
+}
+
+function entryLines(c, width, expanded) {
+  const lines = [rule(byline(c), width)];
+  if (folds(c) && !expanded) lines.push(cut(`  ${[c.gist, dim(`${c.lines} lines`)].filter(Boolean).join(dim(" · "))}`, width));
+  else lines.push(...prose(c.body ?? "", width, null, "  ", c.bot ? readable : visible));
+  return lines;
+}
+
+// One row per thing a reply can go to, in the order of `spotAt`: the threads, then the comments newest first.
+export function zoneRows(detail, width = 72) {
+  const threads = (detail?.threads ?? []).map((th) => {
     const last = th.comments.at(-1);
     const tag = th.resolved ? fg("green")("Resolved") : th.outdated ? dim("Outdated") : "";
     const where = `${th.path}${th.line ? `:${th.line}` : ""}`;
@@ -204,15 +213,28 @@ export function threadRows(detail, width = 72) {
     const room = Math.max(10, width - 4 - cells(tag));
     return ["thread", th.id, `  ${pad(`${th.resolved || th.outdated ? dim(where) : where}  ${said}`, room)} ${tag}`];
   });
+  const comments = detail?.comments ?? [];
+  const ids = commentIds(comments);
+  return [...threads, ...comments.map((c, m) => {
+    const first = folds(c) ? c.gist : ((c.bot ? readable : visible)(c.body).split("\n").find((l) => l.trim()) ?? "").trim();
+    return ["comment", ids[m], `  ${pad(`${byline(c)}  ${first}`, width - 2)}`];
+  })];
 }
 
 export function threadText(item, th, width = 80) {
-  return [`${bold(item.title)} ${dim(`#${item.number}`)}`, "", ...card(th, width, true)].join("\n");
+  return [titleOf(item), "", ...card(th, width, true)].join("\n");
 }
 
-export function threadsHeader(item, detail, width = 72, shown = []) {
+export function commentText(item, entry, width = 80) {
+  return [titleOf(item), "", ...entryLines(entry, width, true)].join("\n");
+}
+
+const counted = (n, one) => n > 0 && `${n} ${one}${n === 1 ? "" : "s"}`;
+
+export function zoneHeader(item, detail, width = 72, shown = []) {
   const threads = detail?.threads ?? [];
   const open = threads.filter((t) => !t.resolved && !t.outdated).length;
-  const title = cut(`${bold(`Threads on #${item.number}`)} ${item.title}`, width);
-  return [title, dim(`${open} open · ${threads.length} in all`), ...flow(shown, width).map(dim)].join("\n");
+  const title = cut(`${bold(`Comments on #${item.number}`)} ${item.title}`, width);
+  const counts = [counted(open, "open thread"), counted(threads.length, "thread"), counted(detail?.comments?.length ?? 0, "comment")].filter(Boolean).join(" · ");
+  return [title, dim(counts), ...flow(shown, width).map(dim)].join("\n");
 }

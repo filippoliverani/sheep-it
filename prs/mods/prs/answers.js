@@ -2,6 +2,7 @@
 // the dialog's outline and stage, what the fix run receives, and what Submit pushes and posts.
 // Imports neither `herdr` nor `gpui-kit`, so its rules run under node.
 import { pushArgsOf, rerequestOf, triageRunOf, short, replies as repliesSaid } from "./address.js";
+import { quoteOf } from "./details.js";
 
 const filled = (s) => Boolean(String(s ?? "").trim());
 const without = (obj, key) => Object.fromEntries(Object.entries(obj).filter(([k]) => k !== key));
@@ -117,13 +118,6 @@ export function plansOf(decisions) {
   const bare = fix.find((d) => !filled(d.plan));
   if (bare) return { error: `Write a fix plan for “${bare.title}” (p) before running fixes` };
   return { plans: fix.map(({ id, comment: c, plan }) => ({ id, kind: c.kind, author: c.author, path: c.path ?? null, line: c.line ?? null, text: c.body, thread: c.thread ?? null, plan })) };
-}
-
-// The first paragraph of a comment as a Markdown quote, cut at 300 characters.
-export function quoteOf(body) {
-  const first = String(body ?? "").trim().split(/\n\s*\n/)[0];
-  const cut = first.length > 300 ? `${first.slice(0, 300)}…` : first;
-  return cut.split("\n").map((l) => `> ${l}`).join("\n");
 }
 
 // The one conversation comment: a quote and the reply for each answered review body or conversation comment, oldest first.

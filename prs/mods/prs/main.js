@@ -13,10 +13,10 @@ import { Address } from "./address-view.js";
 import { Qa } from "./qa-view.js";
 import { Checks } from "./checks-view.js";
 import { failedOf, MARKS } from "./checks.js";
-import { load, detail, reply, resolve, approve, merge, worktreeFor, spaceAt, treesOf, SOURCES, DEMO, DEMO_DETAIL, DEMO_ARCHIVED } from "./data.js";
+import { load, detail, reply, commentOn, resolve, approve, merge, worktreeFor, spaceAt, treesOf, SOURCES, DEMO, DEMO_DETAIL, DEMO_ARCHIVED } from "./data.js";
 import { ageOf, alertsOf, unreadOf, matching, tokenOf, urlFor, stamped, changedSince, whatChanged, nextChanged, pillSays, archivedNow, apart, toggled, diffOf, showing, itemAt } from "./needs.js";
 import { numberWidth } from "./numbers.js";
-import { afterRefresh, checksShown, carried, due, stampOf, commentsHeading, commentIds, saidOf, folds, foldLabel, toggledAll } from "./details.js";
+import { afterRefresh, checksShown, carried, due, stampOf, commentsHeading, commentIds, saidOf, folds, foldLabel, toggledAll, spotsCount, spotAt, quoteReplyOf, answered } from "./details.js";
 import { problemsOf, loudest, waitOf } from "./problems.js";
 import { langOf, langNamed, tokens, hunkRows, segments } from "./code.js";
 import { html } from "./plain.js";
@@ -152,7 +152,7 @@ async function endOf(r, kind) {
 }
 
 const KEPT = "sheep-it.prs.details";
-// Replies left unsent, by thread id, kept like the details so they outlive the dialog.
+// Replies left unsent, by thread id or `<url>|<comment id>`, kept like the details so they outlive the dialog.
 const UNSENT = "sheep-it.prs.unsent";
 const TOASTS = {
   request: (i) => ({ title: `Review requested: #${i.number} ${i.title}`, body: `${i.repo} · by ${i.author}`, level: "info" }),
@@ -228,14 +228,14 @@ export default class Prs extends View {
       this.checks.open(DEMO.items[4]);
     }
     this.expanded = new Set();
-    // Props `{ demo: "comments" }` and `{ demo: "expanded" }` draw the demo row's comments first, folded or all open:
-    // no agent can scroll, click or press `z`.
-    if (p.demo === "comments" || p.demo === "expanded") {
+    // Props `{ demo: "comments" }` and `{ demo: "expanded" }` draw the demo row's comments first, folded or all open, and
+    // `{ demo: "reply" }` with the cursor on the newest comment and its quote box open: no agent can scroll, click or press `z`, `l` or `c`.
+    if (p.demo === "comments" || p.demo === "expanded" || p.demo === "reply") {
       this.sel = DEMO.items[4].url;
       this.commentsFirst = true;
       if (p.demo === "expanded") this.expanded = new Set(this.foldKeys(this.sel));
     }
-    this.thread = 0;
+    this.spot = 0;
     this.replying = null;
     this.discarding = false;
     this.scroll = ScrollHandle.new();
@@ -264,6 +264,11 @@ export default class Prs extends View {
       this.handle.focus();
     });
     this.handle.focus();
+    if (p.demo === "reply") {
+      this.zone = "comments";
+      this.spot = DEMO_DETAIL.threads.length;
+      this.openQuote(this.sel, spotAt(DEMO_DETAIL, this.spot), DEMO_DETAIL.id);
+    }
     if (this.demo) return;
     cx.timer.after(600, () => this.handle.focus());
     setShared("prs.opened", Date.now());
@@ -398,8 +403,9 @@ export default class Prs extends View {
     return (d?.comments ?? []).flatMap((c, m) => (folds(c) ? [`${url}|${ids[m]}`] : []));
   }
 
-  threadsOf(url) {
-    return this.detailOf(url)?.threads ?? [];
+  // Where the cursor's spot sits among `#prs-detail`'s children: the description, the thread cards, the heading, the comments.
+  scrollIndex(d, s) {
+    return s < (d?.threads?.length ?? 0) ? s + 1 : s + 2;
   }
 
   refresh(cx, force = false) {
@@ -794,14 +800,29 @@ export default class Prs extends View {
     });
   }
 
-  // The reply goes to the thread it was opened on, even if a refresh re-sorts the threads meanwhile.
-  // A reply left unsent on that thread comes back.
-  openReply(url, threadId) {
-    this.replyTo = { url, threadId };
+  // The reply goes to what it was opened on, even if a refresh re-sorts the threads and comments meanwhile:
+  // `{ kind: "thread", url, key, threadId }` or `{ kind: "comment", url, key, subject }`, `subject` the pull request's node id.
+  // A reply left unsent under that key comes back; else the box opens on `prefill` (a comment's quote), cursor at the end.
+  openBox(target, prefill = "") {
+    this.replyTo = { ...target, prefill };
     this.replying = TextareaState.new({ placeholder: "Reply…", rows: 4 });
-    this.replying.set_value(this.unsent[threadId] ?? "");
+    this.replying.set_auto_grow(4, 16);
+    const text = this.unsent[target.key] ?? prefill;
+    this.replying.set_value(text);
+    this.replying.set_selected_range({ start: text.length, end: text.length });
     this.replying.on("submit", (e, cx) => { if (e?.secondary) this.send(cx); });
     this.replying.focus();
+  }
+
+  // A quote reply is kept under `<url>|<comment id>`, the key `foldKeys` gives the same comment.
+  openQuote(url, spot, subject) {
+    this.openBox({ kind: "comment", url, key: `${url}|${spot.id}`, subject }, quoteReplyOf(spot.comment));
+  }
+
+  // Text the person wrote: not blank, and not the quote the box opened on.
+  typed() {
+    const text = this.replying.value();
+    return Boolean(text.trim()) && text !== this.replyTo.prefill;
   }
 
   closeReply(focus = true) {
@@ -812,22 +833,21 @@ export default class Prs extends View {
     if (focus) this.handle.focus();
   }
 
-  // Every way out of a reply but sending it or a discard: its text waits unsent on its thread, for c to open again.
+  // Every way out of a reply but sending it or a discard: its text waits unsent under its key, for c to open again.
   // Returns whether there was text to keep.
   leaveReply({ focus = true } = {}) {
     if (!this.replying) return false;
-    const text = this.replying.value();
-    const kept = Boolean(text.trim());
-    if (kept) this.unsent[this.replyTo.threadId] = text;
-    else delete this.unsent[this.replyTo.threadId];
+    const kept = this.typed();
+    if (kept) this.unsent[this.replyTo.key] = this.replying.value();
+    else delete this.unsent[this.replyTo.key];
     this.closeReply(focus);
     return kept;
   }
 
-  // esc: an empty reply closes at once, one with text asks once more.
+  // esc: an empty reply or an untouched quote closes at once, one with text asks once more.
   cancelReply() {
-    if (!this.discarding && this.replying.value().trim()) return (this.discarding = true);
-    delete this.unsent[this.replyTo.threadId];
+    if (!this.discarding && this.typed()) return (this.discarding = true);
+    delete this.unsent[this.replyTo.key];
     this.closeReply();
   }
 
@@ -837,7 +857,10 @@ export default class Prs extends View {
     if (this.current()?.id !== to.url) return (this.note = "That pull request left the list: the reply was not sent");
     const body = this.replying.value();
     if (!body.trim()) return (this.note = "An empty reply is not sent");
-    this.act("Replying…", to.url, () => reply(to.threadId, body), cx, () => { delete this.unsent[to.threadId]; this.closeReply(); });
+    const sent = () => { delete this.unsent[to.key]; this.closeReply(); };
+    if (to.kind === "thread") return this.act("Replying…", to.url, () => reply(to.threadId, body), cx, sent);
+    if (!answered(body)) return (this.note = "Write a reply under the quote");
+    this.act("Commenting…", to.url, () => commentOn(to.subject, body), cx, sent);
   }
 
   confirmed(c, cx) {
@@ -893,7 +916,9 @@ export default class Prs extends View {
     this.note = null;
     const k = e.keystroke;
     const item = this.current()?.item;
-    const thread = item && this.threadsOf(item.url)[this.thread];
+    const d = item && this.detailOf(item.url);
+    const spot = item ? spotAt(d, this.spot) : null;
+    const thread = spot?.kind === "thread" ? spot.thread : null;
     if (this.confirm) {
       const c = this.confirm;
       this.confirm = null;
@@ -914,18 +939,22 @@ export default class Prs extends View {
       return cx.notify();
     }
     if (this.toggleKeys(e, cx)) return;
-    if (this.alone && ((this.zone !== "threads" && k === "x") || shifted(e, "x") || k === "n" || k === "/")) return;
-    if (k === "l" || k === "right") { this.checks.close(); if (this.threadsOf(item?.url).length) { this.zone = "threads"; this.threadScroll.scroll_to_item(this.thread + 1); } }
+    if (this.alone && ((this.zone !== "comments" && k === "x") || shifted(e, "x") || k === "n" || k === "/")) return;
+    if (k === "l" || k === "right") { this.checks.close(); if (spotsCount(d)) { this.zone = "comments"; this.threadScroll.scroll_to_item(this.scrollIndex(d, this.spot)); } }
     else if (k === "h" || k === "left") this.zone = "list";
-    else if (this.zone === "threads" && (k === "down" || k === "j" || k === "up" || k === "k")) {
-      const n = this.threadsOf(item?.url).length;
-      this.thread = n ? (this.thread + (k === "down" || k === "j" ? 1 : -1) + n) % n : 0;
-      this.threadScroll.scroll_to_item(this.thread + 1);
+    else if (this.zone === "comments" && (k === "down" || k === "j" || k === "up" || k === "k")) {
+      const n = spotsCount(d);
+      this.spot = n ? (this.spot + (k === "down" || k === "j" ? 1 : -1) + n) % n : 0;
+      this.threadScroll.scroll_to_item(this.scrollIndex(d, this.spot));
     } else if (k === "down" || k === "j") move(1);
     else if (k === "up" || k === "k") move(-1);
     else if (shifted(e, "x")) this.fold();
-    else if (this.zone === "threads" && k === "c") { if (thread?.canReply && !this.busy) this.openReply(item.url, thread.id); }
-    else if (this.zone === "threads" && k === "x") { if (thread?.canResolve && !thread.resolved && !this.busy) this.confirm = { kind: "resolve", url: item.url, thread: thread.id }; }
+    else if (this.zone === "comments" && k === "c") {
+      if (this.busy) return;
+      if (thread?.canReply) this.openBox({ kind: "thread", url: item.url, key: thread.id, threadId: thread.id });
+      else if (spot?.kind === "comment") this.openQuote(item.url, spot, d.id);
+    }
+    else if (this.zone === "comments" && k === "x") { if (thread?.canResolve && !thread.resolved && !this.busy) this.confirm = { kind: "resolve", url: item.url, thread: thread.id }; }
     else if (k === "x") this.archive(item);
     else if (k === "o") { if (item) cx.open_url(item.url); }
     else if (shifted(e, "o")) { const dep = item && this.detailOf(item.url)?.deployment; if (dep) cx.open_url(dep.url); }
@@ -964,10 +993,11 @@ export default class Prs extends View {
     this.sel = url;
     this.checks.close();
     this.zone = "list";
-    this.thread = 0;
+    this.spot = 0;
     this.confirm = null;
     this.copied = null;
-    if (this.leaveReply()) this.note = "Reply kept, not sent  ·  c on its thread opens it again";
+    const kind = this.replyTo?.kind;
+    if (this.leaveReply()) this.note = `Reply kept, not sent  ·  c on its ${kind} opens it again`;
   }
 
   archive(item) {
@@ -1116,11 +1146,15 @@ export default class Prs extends View {
   }
 
   card(th, n, url, t) {
-    const on = this.zone === "threads" && n === this.thread;
-    const open = on || (!th.resolved && !th.outdated);
-    const foot = on && this.replying ? div().flex_none().m(10).rounded(6).border_1().border_color(t.input).bg(t.background).p(6).child(Textarea.new(this.replying)) : null;
+    const on = this.zone === "comments" && n === this.spot;
+    const foot = this.replying && this.replyTo?.key === th.id ? this.replyBox(t) : null;
+    const open = on || Boolean(foot) || (!th.resolved && !th.outdated);
     const hint = !foot && this.unsent[th.id] ? "✎ Unsent reply" : null;
     return this.threadCard(t, th, `${url}-${n}`, { id: `thread-${n}`, on, open, foot, hint });
+  }
+
+  replyBox(t) {
+    return div().flex_none().m(10).rounded(6).border_1().border_color(t.input).bg(t.background).p(6).child(Textarea.new(this.replying));
   }
 
   // A review thread as a card: its path, the hunk it sits on and every message. Drawn by the list and the address dialog.
@@ -1148,19 +1182,22 @@ export default class Prs extends View {
       .when(Boolean(foot), (el) => el.child(foot));
   }
 
-  box(id, who, what, at, body, t, { mark = null, bot = false, fold = null } = {}) {
+  // `on`, `hint` and `foot` as in `threadCard`; `hint` sits left of a folded box's `Expand N lines`.
+  box(id, who, what, at, body, t, { mark = null, bot = false, fold = null, on = false, hint = null, foot = null } = {}) {
     const shut = Boolean(fold) && !fold.open;
     const label = fold?.open ? "Collapse this comment" : "Expand this comment";
     const header = h_flex().h(32).flex_none().px(10).items_center().bg(t.raised).when(!shut, (el) => el.border_b(1).border_color(t.border));
-    return v_flex().flex_none().rounded(8).border_1().border_color(t.border).overflow_hidden()
+    const hinted = (el) => el.when(Boolean(hint), (el) => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child(hint)));
+    return v_flex().flex_none().rounded(8).border_1().border_color(on ? t.accent : t.border).overflow_hidden()
       .child(fold
-        ? header.id(`fold-${id}`).gap(10).cursor_pointer().hover((s) => s.bg(t.hover)).tooltip(label).accessibility_label(label)
+        ? hinted(header.id(`fold-${id}`).gap(10).cursor_pointer().hover((s) => s.bg(t.hover)).tooltip(label).accessibility_label(label)
           .on_click((_e, cx) => { fold.toggle(); cx.notify(); })
           .child(div().flex_none().child(this.byline(who, what, at, t, bot, mark)))
-          .child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.muted).child(fold.open ? "" : fold.gist))
+          .child(div().flex_1().min_w(0).truncate().text_size(11.5).text_color(t.muted).child(fold.open ? "" : fold.gist)))
           .child(this.quiet(div().flex_none().text_size(11), t).child(fold.open ? "Collapse" : `Expand ${fold.lines} lines`))
-        : header.child(this.byline(who, what, at, t, bot, mark)))
-      .when(!shut, (el) => el.child(div().px(12).py(10).child(this.prose(id, body, t))));
+        : hinted(header.child(this.byline(who, what, at, t, bot, mark)).when(Boolean(hint), (el) => el.child(div().flex_1()))))
+      .when(!shut, (el) => el.child(div().px(12).py(10).child(this.prose(id, body, t))))
+      .when(Boolean(foot), (el) => el.child(foot));
   }
 
   // The header of the agent review and address review dialogs: what the dialog is, the pull request, and `by` on the right.
@@ -1301,7 +1338,10 @@ export default class Prs extends View {
         .children((d.comments ?? []).map((c, m) => {
           const key = `${i.url}|${ids[m]}`;
           const fold = folds(c) ? { open: this.expanded.has(key), gist: c.gist, lines: c.lines, toggle: () => { this.expanded = toggledAll(this.expanded, [key]); } } : null;
-          return this.box(`md-${i.url}-c-${ids[m]}`, c.author, saidOf(c), c.at, c.body ?? "", t, { mark: REVIEW[c.state] ?? null, bot: Boolean(c.bot), fold });
+          const on = this.zone === "comments" && spotAt(d, this.spot)?.id === ids[m];
+          const foot = this.replying && this.replyTo?.key === key ? this.replyBox(t) : null;
+          const hint = !foot && this.unsent[key] ? "✎ Unsent reply" : null;
+          return this.box(`md-${i.url}-c-${ids[m]}`, c.author, saidOf(c), c.at, c.body ?? "", t, { mark: REVIEW[c.state] ?? null, bot: Boolean(c.bot), fold, on, hint, foot });
         })));
   }
 
@@ -1350,8 +1390,13 @@ export default class Prs extends View {
     if (this.discarding) return `Discard this reply?  ·  esc again discards  ·  ${send} sends`;
     if (this.replying) return `${send} send  ·  esc discard  ·  kept if you move on`;
     if (this.filtering) return "type to filter  ·  ↑↓ move  ·  ⏎ keep  ·  esc clear";
-    const thread = item && this.threadsOf(item.url)[this.thread];
-    if (this.zone === "threads") return [thread?.canReply && ["c", "reply"], thread?.canResolve && !thread.resolved && ["x", "resolve"], ["h", this.alone ? "back" : "list"], ["j k", "thread"]].filter(Boolean);
+    const spot = item && spotAt(this.detailOf(item.url), this.spot);
+    const thread = spot?.kind === "thread" ? spot.thread : null;
+    const folding = item && this.foldKeys(item.url).length > 0 && ["z", foldLabel(this.foldKeys(item.url).every((k) => this.expanded.has(k)))];
+    if (this.zone === "comments") {
+      return [thread?.canReply && ["c", "reply"], spot?.kind === "comment" && ["c", "quote reply"], thread?.canResolve && !thread.resolved && ["x", "resolve"],
+        folding, ["h", this.alone ? "back" : "list"], ["j k", "move"]].filter(Boolean);
+    }
     if (this.checks.shown(item)) return this.checks.hints(item);
     const handoff = item && checkoutOf(item) && handoffOf(item);
     const listed = !this.alone;
@@ -1368,8 +1413,8 @@ export default class Prs extends View {
       this.canApprove(item) && [`${shift()}A`, "approve"], this.canMerge(item) && [`${shift()}M`, "merge"],
       item && failedOf(this.detailOf(item.url)?.checks).length > 0 && ["f", "check log"],
       item && review && [`${shift()}R`, review], address && [`${shift()}F`, address], item && qa && [`${shift()}Q`, qa],
-      this.threadsOf(item?.url).length && ["l", "threads"],
-      item && this.foldKeys(item.url).length > 0 && ["z", foldLabel(this.foldKeys(item.url).every((k) => this.expanded.has(k)))], handoff && ["a", `${handoff[1]} with ${config.agent[0]}`],
+      spotsCount(this.detailOf(item?.url)) > 0 && ["l", "comments"],
+      folding, handoff && ["a", `${handoff[1]} with ${config.agent[0]}`],
       listed && item && (archivedNow(item, this.marks()) ? ["x", "list again"] : ["x", "archive"]),
       listed && apart(this.data()?.items ?? [], this.marks()).open.some((i) => changedSince(i, this.since)) && ["n", "next changed"],
       item && diffOf(item).since ? ["d", "diff since my review"] : ["d", "diff"], !(item && !checkoutOf(item)) && ["o", "browser"], item && this.detailOf(item.url)?.deployment && [`${shift()}O`, "open deployment"], item && ["u", "copy link"], listed && ["/", "filter"],

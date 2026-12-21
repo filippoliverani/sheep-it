@@ -9,12 +9,12 @@ import * as state from "../lib/state.mjs";
 import { createSession } from "../lib/session.mjs";
 import { pick, format } from "../lib/fzf.mjs";
 import { config } from "../../prs/mods/prs/settings.js";
-import { detail, worktreeFor, reply, resolve, approve, merge, SOURCES } from "../../prs/mods/prs/data.js";
+import { detail, worktreeFor, reply, resolve, approve, merge, commentOn, SOURCES } from "../../prs/mods/prs/data.js";
 import { apart, archivedNow, toggled, nextChanged, diffOf, showing, tokenOf } from "../../prs/mods/prs/needs.js";
 import { problemsOf } from "../../prs/mods/prs/problems.js";
-import { folds, foldLabel } from "../../prs/mods/prs/details.js";
+import { folds, foldLabel, commentIds, spotsCount } from "../../prs/mods/prs/details.js";
 import { checkoutOf, itemsOn, treesOf, hereOf } from "./look.mjs";
-import { listRows, header, detailText, threadRows, threadText, threadsHeader } from "./render.mjs";
+import { listRows, header, detailText, zoneRows, threadText, zoneHeader, commentText } from "./render.mjs";
 import { run, canApprove, canMerge, handoffOf } from "./act.mjs";
 
 const quote = (text) => `'${String(text).replaceAll("'", "'\\''")}'`;
@@ -64,7 +64,7 @@ export async function rowsText() {
   const now = await current();
   const { data, archived, v } = now;
   const item = await zoned(now);
-  if (item) return format(threadRows(await detailOf(item), listWidth()));
+  if (item) return format(zoneRows(await detailOf(item), listWidth()));
   return format(listRows(data, archived, v.since, "", v.showArchived, listWidth()));
 }
 
@@ -73,16 +73,19 @@ function listKeys(item, d, data, archived, v) {
   if (!item) return ["n next changed", fold, "r refresh", "/ filter", "esc close"];
   const repo = checkoutOf(item, config.projects);
   const handoff = repo && handoffOf(item);
-  const threads = !d || d.error || d.threads?.length > 0;
+  const replies = !d || d.error || spotsCount(d) > 0;
   return [
-    repo ? "⏎ worktree" : "⏎ browser", threads && "l threads", d?.comments?.some(folds) && `z ${foldLabel(v.expanded === item.url)}`, "o browser", diffOf(item).since ? "d diff since my review" : "d diff", "n next changed",
+    repo ? "⏎ worktree" : "⏎ browser", replies && "l comments", d?.comments?.some(folds) && `z ${foldLabel(v.expanded === item.url)}`, "o browser", diffOf(item).since ? "d diff since my review" : "d diff", "n next changed",
     archivedNow(item, archived) ? "x list again" : "x archive", fold, problemsOf(data?.errors ?? [], "r", SOURCES).some((p) => p.command) && "y copy command",
     handoff && `a ${handoff[1]} with ${config.agent[0]}`, canApprove(item) && "A approve", canMerge(item, methodOf(item)) && "M merge",
     "r refresh", "/ filter", "esc close",
   ].filter(Boolean);
 }
 
-const threadKeys = (th) => ["j k thread", th?.canReply && "c reply", th?.canResolve && !th.resolved && "x resolve", "h esc list", "r refresh"].filter(Boolean);
+// The zone's keys for the row under the cursor: a thread, or a comment (`th` null, `comment` true).
+const zoneKeys = (th, comment) => ["j k move", comment ? "c quote reply" : th?.canReply && "c reply", th?.canResolve && !th.resolved && "x resolve", "h esc list", "r refresh"].filter(Boolean);
+
+const entryOf = (d, id) => (d?.comments ?? [])[commentIds(d?.comments).indexOf(id)] ?? null;
 
 export async function headerText(kind, id) {
   const now = await current();
@@ -91,7 +94,7 @@ export async function headerText(kind, id) {
   const open = await zoned(now);
   if (open) {
     const d = await cached(open);
-    return threadsHeader(open, d, width, threadKeys(d?.threads?.find((t) => t.id === id)));
+    return zoneHeader(open, d, width, zoneKeys(kind === "thread" ? d?.threads?.find((t) => t.id === id) : null, kind === "comment" && Boolean(entryOf(d, id))));
   }
   const item = kind === "item" ? items.find((i) => i.url === id) : null;
   return header(data, archived, v.since, v.note, width, listKeys(item, item && (await cached(item)), data, archived, v));
@@ -150,6 +153,11 @@ export async function preview(kind, id) {
     const th = open && (await detailOf(open)).threads?.find((t) => t.id === id);
     return th ? threadText(open, th, width - 1) : "";
   }
+  if (kind === "comment") {
+    const open = await zoned(now);
+    const entry = open && entryOf(await detailOf(open), id);
+    return entry ? commentText(open, entry, width - 1) : "";
+  }
   const item = items.find((i) => i.url === id);
   if (!item) return "";
   const d = await detailOf(item);
@@ -200,19 +208,20 @@ async function pause(message) {
   await keypress();
 }
 
-// A thread's reply lives in the state dir until it posts, so the next c on the thread opens it again.
-const replyFile = (threadId) => join(process.env.HERDR_PLUGIN_STATE_DIR, `reply-${threadId.replace(/[^\w-]/g, "_")}.md`);
+// A reply lives in the state dir until it posts, so the next c on its thread or comment opens it again.
+const replyFile = (key) => join(process.env.HERDR_PLUGIN_STATE_DIR, `reply-${key.replace(/[^\w-]/g, "_")}.md`);
 
 // An editor that exits with an error (vim's :cq) sends nothing: null, and the text stays in the file.
-async function compose(threadId) {
-  const file = replyFile(threadId);
+// `prefill` (a quote) is written only when the file is new, so a kept reply is never replaced.
+async function compose(key, prefill = "") {
+  const file = replyFile(key);
   await mkdir(dirname(file), { recursive: true });
-  await writeFile(file, "", { flag: "a" });
+  await writeFile(file, prefill, { flag: "wx" }).catch((e) => { if (e.code !== "EEXIST") throw e; });
   const r = spawnSync("sh", ["-c", `${process.env.EDITOR || "vi"} "$1"`, "sh", file], { stdio: "inherit" });
   return r.status === 0 ? await readFile(file, "utf8") : null;
 }
 
-const posted = (threadId) => rm(replyFile(threadId), { force: true });
+const posted = (key) => rm(replyFile(key), { force: true });
 
 const saying = (label, write) => async (...args) => {
   console.log(label);
@@ -224,12 +233,16 @@ async function send(verb, id) {
   const now = await current();
   const open = await zoned(now);
   const item = open ?? now.items.find((i) => i.url === id);
-  const thread = open ? (await detailOf(open)).threads?.find((t) => t.id === id) ?? null : null;
+  const d = open ? await detailOf(open) : null;
+  const thread = d?.threads?.find((t) => t.id === id) ?? null;
+  const entry = verb === "comment" ? entryOf(d, id) : null;
   const label = item ? `#${item.number}` : "";
   process.stdout.write("\x1b[H\x1b[2J");
   try {
-    const { note } = await run(verb, { item, thread, method: item && methodOf(item) }, {
+    const quoted = { entry, subject: d?.id ?? null, key: open && `comment-${tokenOf(open.url)}-${id}` };
+    const { note } = await run(verb, { item, thread, method: item && methodOf(item), ...quoted }, {
       writers: {
+        comment: saying(`Commenting on ${label}…`, commentOn),
         reply: saying(`Replying on ${label}…`, reply),
         resolve: saying(`Resolving the thread on ${label}…`, resolve),
         approve: saying(`Approving ${label}…`, approve),
@@ -251,7 +264,7 @@ async function send(verb, id) {
   }
 }
 
-const WRITES = ["reply", "resolve", "approve", "merge"];
+const WRITES = ["reply", "comment", "resolve", "approve", "merge"];
 const sending = (verb, id) => `execute(${CLI} act ${verb} ${quote(id)})+reload(${CLI} rows)`;
 
 export async function key(name, kind, id) {
@@ -265,6 +278,7 @@ export async function key(name, kind, id) {
     }
     const th = kind === "thread" ? (await cached(open))?.threads?.find((t) => t.id === id) : null;
     if (name === "c" && th?.canReply) return sending("reply", id);
+    if (name === "c" && kind === "comment") return sending("comment", id);
     if (name === "x" && th?.canResolve && !th.resolved) return sending("resolve", id);
     return "";
   }
@@ -273,7 +287,7 @@ export async function key(name, kind, id) {
   if (!item) return "";
   if (name === "x") return `execute-silent(${CLI} act archive ${quote(id)})+reload(${CLI} rows)`;
   if (name === "l" || name === "right") {
-    if (!(await detailOf(item)).threads?.length) return "";
+    if (!spotsCount(await detailOf(item))) return "";
     await state.write("view", { ...v, zone: item.url, jump: "first" });
     return `reload(${CLI} rows)`;
   }

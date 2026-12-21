@@ -2,7 +2,7 @@
 
 A popup listing the open GitHub pull requests that are yours or ask something of you, split into "Needs me" and "Waiting on others" and grouped by project. The selected pull request is shown on the right: why it is listed, its reviews and checks, its description, review threads, and the comments and review bodies, newest first (a bot's long one as one line). Hidden HTML comments (`<!-- -->`, such as a pull request template's) are not drawn in the description, the comments or the review threads. Everything else a person wrote is shown as written. A look in the background posts a toast when something new needs you, and puts `$pr`, `$pr_state`, `$ci` and `$review` on the sidebar row of each workspace that is on a listed pull request's worktree.
 
-It is the terminal version of the `prs` mod in this repository and uses the mod's own files for loading, sorting, marking and writing, so both show the same list and send the same things. From the popup you can reply to a review thread, resolve it, approve, merge, and hand a pull request to your agent. Colleagues see every one of these. Resolve, approve and merge ask first and send only on `y`.
+It is the terminal version of the `prs` mod in this repository and uses the mod's own files for loading, sorting, marking and writing, so both show the same list and send the same things. From the popup you can reply to a review thread, resolve it, quote-reply to a comment or review, approve, merge, and hand a pull request to your agent. Colleagues see every one of these. Resolve, approve and merge ask first and send only on `y`.
 
 ## Requirements
 
@@ -86,7 +86,7 @@ rows = [
 |---|---|
 | `j` `k` `↑` `↓` | move |
 | `⏎` | go to the pull request's worktree, making it with `wt switch pr:N` when there is none; a repo with no local checkout in `config.js` opens the browser |
-| `l` `→` | list the pull request's review threads, each one's card on the right |
+| `l` `→` | list the pull request's review threads and comments, each one's card or whole text on the right |
 | `a` | hand the pull request to the agent in `config.js` (`agent`), in the workspace open on its worktree (a new tab there) or else a new workspace, with the task in `tasks` for what it needs: a review, comments to address, or failing CI |
 | `A` | approve someone else's pull request, after `y` |
 | `M` | merge your pull request when it is ready, with the project's `merge` method, after `y` |
@@ -101,12 +101,13 @@ rows = [
 | `/` | filter: type part of what a row shows; `esc` clears the filter and gives the keys back |
 | `esc` | close |
 
-In the threads list:
+In the comments list (the review threads, then the comments and review bodies, newest first):
 
 | Key | Does |
 |---|---|
 | `j` `k` `↑` `↓` | move |
-| `c` | reply: write it in `$EDITOR` (else `vi`), save and quit to send; an empty reply, or an editor that exits with an error, sends nothing. The text stays on disk until GitHub takes it, so the next `c` on that thread opens it again |
+| `c` | on a thread, reply: write it in `$EDITOR` (else `vi`), save and quit to send; an empty reply, or an editor that exits with an error, sends nothing. The text stays on disk until GitHub takes it, so the next `c` on that thread opens it again |
+| `c` | on a comment or review, quote reply: `$EDITOR` opens on a quote of its first paragraph and a blank line; save and quit posts it as a new comment on the pull request. Nothing written under the quote, or an editor that exits with an error, sends nothing. The text stays on disk until GitHub takes it, so the next `c` on that comment opens it again, not a fresh quote |
 | `x` | resolve the thread, after `y` |
 | `r` | look again, and load every detail again |
 | `h` `←` `esc` | back to the list |

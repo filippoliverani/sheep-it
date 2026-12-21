@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 const { run } = await import("./act.mjs");
+const { DEMO } = await import("../../prs/mods/prs/data.js");
 
 const theirs = { url: "https://example.com/acme/shop/pull/12", repo: "acme/shop", project: "Acme", number: 12, title: "Add the badge", author: "alice", mine: false, draft: false, reasons: ["review-requested"] };
 const mine = { ...theirs, author: "me", mine: true, reasons: ["ci-pending"] };
@@ -11,7 +12,7 @@ const thread = { id: "t1", resolved: false, outdated: false, path: "app/models/o
 function writers() {
   const calls = [];
   const record = (name) => async (...args) => { calls.push([name, ...args]); };
-  return { calls, reply: record("reply"), resolve: record("resolve"), approve: record("approve"), merge: record("merge") };
+  return { calls, reply: record("reply"), resolve: record("resolve"), approve: record("approve"), merge: record("merge"), comment: record("comment") };
 }
 
 const deps = (w, answer, compose = async () => "", posted = async () => {}) => ({ writers: w, ask: async () => answer, compose, posted, look: async () => {} });
@@ -83,4 +84,36 @@ test("an editor that exits with an error sends nothing and keeps the reply", asy
   assert.deepEqual(w.calls, []);
   assert.deepEqual(forgotten, []);
   assert.equal(result.note, "The editor exited with an error: nothing was sent  ·  c opens your reply again");
+});
+
+const quoted = { item: theirs, entry: { body: "Looks close.", bot: false }, subject: "PR_1", key: "k1" };
+
+test("a quote reply posts under the pull request with the quote and the text", async () => {
+  const w = writers();
+  const forgotten = [];
+
+  await run("comment", quoted, deps(w, "y", async (key, prefill) => `${prefill}Added the test.`, async (key) => { forgotten.push(key); }));
+
+  assert.deepEqual(w.calls, [["comment", "PR_1", "> Looks close.\n\nAdded the test."]]);
+  assert.deepEqual(forgotten, ["k1"]);
+});
+
+test("a quote reply with nothing under the quote is not sent and is kept", async () => {
+  const w = writers();
+  const forgotten = [];
+
+  const result = await run("comment", quoted, deps(w, "y", async (key, prefill) => prefill, async (key) => { forgotten.push(key); }));
+
+  assert.deepEqual(w.calls, []);
+  assert.deepEqual(forgotten, []);
+  assert.match(result.note, /under the quote/);
+});
+
+test("a quote reply on a demo row sends nothing", async () => {
+  const w = writers();
+
+  const result = await run("comment", { ...quoted, item: DEMO.items[0] }, deps(w, "y", async (key, prefill) => `${prefill}Added the test.`));
+
+  assert.deepEqual(w.calls, []);
+  assert.equal(result.note, "Demo rows send nothing to GitHub");
 });

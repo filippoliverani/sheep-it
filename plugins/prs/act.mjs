@@ -1,4 +1,5 @@
 import { DEMO } from "../../prs/mods/prs/data.js";
+import { quoteReplyOf, answered } from "../../prs/mods/prs/details.js";
 
 export const canApprove = (item) => Boolean(item) && !item.mine;
 
@@ -24,10 +25,11 @@ export function confirmText(kind, item, thread = null, method = null) {
 
 const isDemo = (item) => DEMO.items.some((d) => d.url === item.url);
 
-function refusal(kind, item, thread, method) {
+function refusal(kind, item, thread, method, entry) {
   if (!item) return "That pull request is not listed any more";
   if (isDemo(item)) return "Demo rows send nothing to GitHub";
   if (kind === "reply" && !thread?.canReply) return "You cannot reply to this thread";
+  if (kind === "comment" && !entry) return "That comment is not listed any more";
   if (kind === "resolve" && (!thread?.canResolve || thread.resolved)) return "This thread cannot be resolved";
   if (kind === "approve" && !canApprove(item)) return "You cannot approve your own pull request";
   if (kind === "merge" && !canMerge(item, method)) return `#${item.number} is not ready to merge${method ? "" : " (no merge method for its project in config.js)"}`;
@@ -35,21 +37,34 @@ function refusal(kind, item, thread, method) {
 }
 
 const AGAIN = "c opens your reply again";
+const EDITOR_FAILED = { sent: false, note: `The editor exited with an error: nothing was sent  ·  ${AGAIN}` };
+
+// A write that fails says the kept reply opens again.
+async function keeping(write) {
+  try {
+    await write();
+  } catch (e) {
+    throw new Error(`${e?.message ?? e}\n${AGAIN}`);
+  }
+}
 
 // A reply is kept on disk by `compose` until `posted` forgets it, so a failed editor or a refused send loses nothing.
-export async function run(kind, { item, thread = null, method = null }, { writers, ask, compose, posted, look }) {
-  const refused = refusal(kind, item, thread, method);
+// A quote reply posts a conversation comment on `subject`, the pull request's node id, and is kept under `key`.
+export async function run(kind, { item, thread = null, method = null, entry = null, subject = null, key = null }, { writers, ask, compose, posted, look }) {
+  const refused = refusal(kind, item, thread, method, entry);
   if (refused) return { sent: false, note: refused };
   if (kind === "reply") {
     const body = await compose(thread.id);
-    if (body === null) return { sent: false, note: `The editor exited with an error: nothing was sent  ·  ${AGAIN}` };
+    if (body === null) return EDITOR_FAILED;
     if (!body.trim()) return { sent: false, note: "An empty reply is not sent" };
-    try {
-      await writers.reply(thread.id, body);
-    } catch (e) {
-      throw new Error(`${e?.message ?? e}\n${AGAIN}`);
-    }
+    await keeping(() => writers.reply(thread.id, body));
     await posted(thread.id);
+  } else if (kind === "comment") {
+    const body = await compose(key, quoteReplyOf(entry));
+    if (body === null) return EDITOR_FAILED;
+    if (!answered(body)) return { sent: false, note: `Nothing written under the quote: not sent  ·  ${AGAIN}` };
+    await keeping(() => writers.comment(subject, body));
+    await posted(key);
   } else {
     if ((await ask(confirmText(kind, item, thread, method))).toLowerCase() !== "y") return { sent: false, note: null };
     if (kind === "resolve") await writers.resolve(thread.id);

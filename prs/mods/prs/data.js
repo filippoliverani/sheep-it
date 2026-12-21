@@ -131,10 +131,17 @@ export async function checkLog(repo, job) {
 
 const REPLY = "mutation($id:ID!,$body:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$id,body:$body}){comment{id}}}";
 const RESOLVE = "mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{isResolved}}}";
+const COMMENT = "mutation($id:ID!,$body:String!){addComment(input:{subjectId:$id,body:$body}){commentEdge{node{id}}}}";
 
 export async function reply(threadId, body) {
   if (!body.trim()) throw new Error("an empty reply is not sent");
   await out("gh", ["api", "graphql", "-f", `query=${REPLY}`, "-f", `id=${threadId}`, "-f", `body=${body}`]);
+}
+
+// A conversation comment on the pull request whose node id is `subjectId`.
+export async function commentOn(subjectId, body) {
+  if (!body.trim()) throw new Error("an empty comment is not sent");
+  await out("gh", ["api", "graphql", "-f", `query=${COMMENT}`, "-f", `id=${subjectId}`, "-f", `body=${body}`]);
 }
 
 export async function resolve(threadId) {
