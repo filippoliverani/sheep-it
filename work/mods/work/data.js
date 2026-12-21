@@ -4,7 +4,7 @@ import { slugOf, rowsOf, landingAt, scopesOf, scopeFor, jump, repoFor, keyFinder
 import { treeIn } from "./trees.js";
 import { source as jiraSource } from "./jira.js";
 import { source as linearSource } from "./linear.js";
-import { ticketView } from "./comments.js";
+import { ticketView, detailView } from "./comments.js";
 
 export const trackerOf = (ticket) => config.trackers[ticket.tracker] ?? null;
 export const projectOf = (data, ticket) => data?.projects?.find((p) => p.key === ticket.project) ?? null;
@@ -141,7 +141,7 @@ export async function load(prev, again = false, early = null) {
 
 export async function ticketDetail(ticket) {
   const parts = await trackerOf(ticket)?.parts?.(ticket.key);
-  return parts ? ticketView(parts) : { md: (await trackerOf(ticket)?.detail?.(ticket.key)) ?? "" };
+  return parts ? ticketView(parts) : detailView((await trackerOf(ticket)?.detail?.(ticket.key)) ?? "");
 }
 
 export const DEMO_DETAIL = ticketView({ description: "What the ticket asks for, in **Markdown**.\n\n- the first thing it needs\n- the second", who: "Jira", comments: [

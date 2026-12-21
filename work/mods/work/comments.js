@@ -37,3 +37,6 @@ export function ticketView(parts) {
   const { comments = [], total, more, who } = parts;
   return { description: parts.description ?? "", ...commentsOf(comments, { total, more }, who), md: ticketMd(parts) };
 }
+
+// A tracker with no `parts` gives one Markdown text (`detail`): it is the whole description, comments included.
+export const detailView = (md = "") => ({ description: md, md });

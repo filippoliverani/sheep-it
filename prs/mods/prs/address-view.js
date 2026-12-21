@@ -303,7 +303,7 @@ export class Address {
       run("tab.new", { space: space.id, folder: worktree, argv });
       run("space.select", { id: space.id });
     } else run("space.new", { folder: worktree, name: `#${this.item.number} address`, argv });
-    this.host.done();
+    this.host.leave();
   }
 
   rerun(cx) {

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { commentsMd, when, ticketView } from "./comments.js";
+import { commentsMd, when, ticketView, detailView } from "./comments.js";
 
 test("comments are listed newest first by their time, offsets included, under a heading that says so", () => {
   const md = commentsMd([
@@ -61,4 +61,9 @@ test("a ticket's view without a description or comments has no heading and no no
   assert.deepEqual({ description: view.description, heading: view.heading, comments: view.comments, note: view.note }, { description: "", heading: "", comments: [], note: "" });
   assert.equal(view.md, "*No description.*");
   assert.equal(ticketView({ description: "Ask.", comments: [{ author: "alice", at: "2026-01-02T10:00:00Z", body: "One." }], who: "Linear" }).heading, "Comments (1)");
+});
+
+test("a tracker with only `detail` gets its Markdown drawn as the description, comments included", () => {
+  assert.deepEqual(detailView("Ask.\n\n---\n\n### Comments (1)"), { description: "Ask.\n\n---\n\n### Comments (1)", md: "Ask.\n\n---\n\n### Comments (1)" });
+  assert.deepEqual(detailView(undefined), { description: "", md: "" });
 });

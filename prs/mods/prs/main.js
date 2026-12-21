@@ -324,7 +324,7 @@ export default class Prs extends View {
     const run = this.commandedOf(command);
     if (run) {
       setShared("prs.shown", Date.now());
-      return openOverlay({ ...DIALOG, props: { [run.kind]: run.url } });
+      return openOverlay({ ...DIALOG, props: { [run.kind]: run.url, under: this.overlay } });
     }
     if (!command.startsWith("show")) return;
     setShared("prs.shown", Date.now());
@@ -628,7 +628,7 @@ export default class Prs extends View {
   }
 
   openAddress(item) {
-    if (item) openOverlay({ ...DIALOG, props: { address: item.url, ...(this.demo ? { demo: true } : {}) } });
+    if (item) openOverlay({ ...DIALOG, props: { address: item.url, under: this.overlay, ...(this.demo ? { demo: true } : {}) } });
   }
 
   // ⇧F on a row: open a running or ready address review (or a failed fix run), else start a triage.
@@ -638,7 +638,7 @@ export default class Prs extends View {
   }
 
   openQa(item) {
-    if (item) openOverlay({ ...DIALOG, props: { qa: item.url, ...(this.demo ? { demo: true } : {}) } });
+    if (item) openOverlay({ ...DIALOG, props: { qa: item.url, under: this.overlay, ...(this.demo ? { demo: true } : {}) } });
   }
 
   // ⇧Q on a row: open a running or ready QA run, else start one.
@@ -676,7 +676,7 @@ export default class Prs extends View {
     if (this.overlay) closeOverlay(this.overlay);
   }
 
-  // A tab opened from the review dialog shows only once the list it was opened over (`under`) closes too.
+  // A tab opened from a run's dialog shows only once the list it was opened over (`under`) closes too.
   leave() {
     if (this.under) closeOverlay(this.under);
     this.done();

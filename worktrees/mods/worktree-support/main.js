@@ -10,7 +10,7 @@
 // switch, right-click for its menu, drag to reorder.
 // Worktree rows count ahead/behind against the main checkout's branch, show
 // their last activity (newest first) and, for GitHub repos, their pull request
-// (a click reads it in the `work` mod) and its ticket.
+// (a click reads it in the `work` mod, when installed) and its ticket.
 // Right-click one for `worktree-actions`; a repo's chevron folds its worktrees.
 // `git config herdr.worktreeRemove '<cmd>'` in a repo adds a remove action
 // that runs <cmd> ({path} and {branch} filled in, quoted) in a new tab.
@@ -514,9 +514,10 @@ export default class Spaces extends View {
     const ticket = key && !named.includes(key) ? key : null;
     return [
       ...(ticket ? [div().flex_none().text_color(t.accent).child(ticket)] : []),
-      ...(pr ? [h_flex().id(`pr-${r.repo ?? r.g?.repo}-${pr.number}`).flex_none().gap(2).text_color(color).cursor_pointer().hover((s) => s.underline())
-        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-        .on_click((_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "work", kind: "dialog", width: 0.92, height: 0.85, props: { select: `p:${pr.url}` } }); })
+      ...(pr ? [h_flex().id(`pr-${r.repo ?? r.g?.repo}-${pr.number}`).flex_none().gap(2).text_color(color)
+        .when(Boolean(shared("work.data")), (el) => el.cursor_pointer().hover((s) => s.underline())
+          .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+          .on_click((_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "work", kind: "dialog", width: 0.92, height: 0.85, props: { select: `p:${pr.url}` } }); }))
         .child(`#${pr.number}`)
         .when(Boolean(check), (el) => el.child(div().text_color(check[1]).child(check[0])))] : []),
       ...(r.act ? [div().flex_none().text_color(t.dim).child(age(r.act))] : []),

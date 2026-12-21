@@ -157,7 +157,7 @@ export class Qa {
       run("tab.new", { space: space.id, folder: worktree, argv });
       run("space.select", { id: space.id });
     } else run("space.new", { folder: worktree, name: `#${this.item.number} QA`, argv });
-    this.host.done();
+    this.host.leave();
   }
 
   rerun(cx) {
