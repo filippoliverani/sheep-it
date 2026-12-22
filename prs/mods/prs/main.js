@@ -117,12 +117,13 @@ const KINDS = {
   },
 };
 // The app side of each start in STARTS: the kind of run it launches, the index entry it checks, its name in toasts,
-// how it launches once the worktree and diff are in hand (true when it did), and the dialog that follows it.
+// how it launches once the worktree and diff are in hand (true when it did), the dialog that follows it, and whether
+// its key on a row opens that dialog rather than starting a run.
 // `capped` runs have a dialog that reads the diff back, so their diff must fit `readTextFile`.
 const RUNS = {
-  review: { kind: KINDS.review, what: "Agent review", capped: true, entry: (host, url) => host.reviews()[url], launch: (host, at) => host.launchReview(at), open: (host, item) => host.openReview(item) },
-  address: { kind: KINDS.triage, what: "Address review", capped: true, entry: (host, url) => host.addressEntryOf(url), launch: (host, at) => host.launchTriage(at), open: (host, item) => host.openAddress(item) },
-  qa: { kind: KINDS.qa, what: "QA run", entry: (host, url) => host.qaEntryOf(url), launch: (host, at) => host.launchQa(at), open: (host, item) => host.openQa(item) },
+  review: { kind: KINDS.review, what: "Agent review", capped: true, entry: (host, url) => host.reviews()[url], launch: (host, at) => host.launchReview(at), open: (host, item) => host.openReview(item), opens: (host, item) => opens(host.entryOf(item?.url)) },
+  address: { kind: KINDS.triage, what: "Address review", capped: true, entry: (host, url) => host.addressEntryOf(url), launch: (host, at) => host.launchTriage(at), open: (host, item) => host.openAddress(item), opens: (host, item) => addressOpens(host.addressEntryOf(item?.url), host.answersOf(item?.url), item?.heard) },
+  qa: { kind: KINDS.qa, what: "QA run", entry: (host, url) => host.qaEntryOf(url), launch: (host, at) => host.launchQa(at), open: (host, item) => host.openQa(item), opens: (host, item) => qaOpens(host.qaEntryOf(item?.url)) },
 };
 // The dialogs a window draws instead of the list, by their prop: the run index each follows and the view that draws it.
 // A "ready" toast's command `<prop>-<token>` opens one.
@@ -631,31 +632,19 @@ export default class Prs extends View {
     });
   }
 
-  // ⇧R on a row: open a running or finished review, else start one.
-  agent(item, cx) {
-    if (opens(this.entryOf(item?.url))) return this.openReview(item);
-    this.startRun("review", item, cx);
+  // ⇧R, ⇧F and ⇧Q on a row: open the run `name` of RUNS when it has something to show, else start one.
+  openOrStart(name, item, cx) {
+    const run = RUNS[name];
+    if (run.opens(this, item)) return run.open(this, item);
+    this.startRun(name, item, cx);
   }
 
   openAddress(item) {
     if (item) openOverlay({ ...DIALOG, props: { address: item.url, under: this.overlay, ...(this.demo ? { demo: true } : {}) } });
   }
 
-  // ⇧F on a row: open a running or ready address review (or a failed fix run), else start a triage;
-  // a submitted one someone spoke after starts a new triage.
-  address(item, cx) {
-    if (addressOpens(this.addressEntryOf(item?.url), this.answersOf(item?.url), item?.heard)) return this.openAddress(item);
-    this.startRun("address", item, cx);
-  }
-
   openQa(item) {
     if (item) openOverlay({ ...DIALOG, props: { qa: item.url, under: this.overlay, ...(this.demo ? { demo: true } : {}) } });
-  }
-
-  // ⇧Q on a row: open a running or ready QA run, else start one.
-  qa(item, cx) {
-    if (qaOpens(this.qaEntryOf(item?.url))) return this.openQa(item);
-    this.startRun("qa", item, cx);
   }
 
   // The runs that may block another in a worktree: every entry of the run indexes; `blockedOf` picks the ones that do.
@@ -966,9 +955,9 @@ export default class Prs extends View {
     else if (k === "enter") this.go(item, cx);
     else if (k === "a") this.handoff(item, cx);
     else if (k === "d") this.diff(item);
-    else if (shifted(e, "r")) this.agent(item, cx);
-    else if (shifted(e, "f")) { if (canAddress(item, this.addressEntryOf(item?.url)) && (this.demo || checkoutOf(item))) this.address(item, cx); }
-    else if (shifted(e, "q")) { if (item && (this.demo || checkoutOf(item))) this.qa(item, cx); }
+    else if (shifted(e, "r")) this.openOrStart("review", item, cx);
+    else if (shifted(e, "f")) { if (canAddress(item, this.addressEntryOf(item?.url)) && (this.demo || checkoutOf(item))) this.openOrStart("address", item, cx); }
+    else if (shifted(e, "q")) { if (item && (this.demo || checkoutOf(item))) this.openOrStart("qa", item, cx); }
     else if (k === "r") this.again(cx);
     else if (shifted(e, "a")) { if (this.canApprove(item) && !this.busy) this.confirm = { kind: "approve", url: item.url }; }
     else if (shifted(e, "m")) { if (this.canMerge(item) && !this.busy) this.confirm = { kind: "merge", url: item.url }; }
@@ -1072,15 +1061,15 @@ export default class Prs extends View {
       .when(s.glyph === "spinner", (el) => el.spin(900));
   }
 
-  // The right pane's line about a run, with what to do next: `act` is the method its action calls (⇧R's or ⇧F's),
+  // The right pane's line about a run, with what to do next: `name` is the run in RUNS its action opens or starts,
   // drawn as the pane's one solid button when `primary`.
-  agentLine(item, s, t, act = "agent", primary = true) {
+  agentLine(item, s, t, name, primary) {
     const [what, ...rest] = s.line.split(" · ");
     return h_flex().flex_none().gap(6).items_center().px(10).py(7).rounded(7).bg(t.raised).text_size(11.5).text_color(t.dim)
       .child(this.glyph(s, 12, t))
       .child(div().flex_none().text_color(s.glyph === "alert" ? t.ansi1 : t.foreground).child(what))
       .child(div().flex_1().min_w(0).truncate().child(rest.length ? `· ${rest.join(" · ")}` : ""))
-      .when(Boolean(s.action), (el) => el.child(this.button(`${act}-action-${item.url}`, s.action ?? "", t, (cx) => this[act](item, cx), primary)));
+      .when(Boolean(s.action), (el) => el.child(this.button(`${name}-action-${item.url}`, s.action ?? "", t, (cx) => this.openOrStart(name, item, cx), primary)));
   }
 
   mono(el) {
@@ -1325,7 +1314,7 @@ export default class Prs extends View {
             .tooltip(`Open ${d.deployment.url}`).accessibility_label(`Open ${d.deployment.url}`)
             .on_click((_e, cx) => cx.open_url(d.deployment.url))
             .child(`${d.deployment.environment.length > 24 ? `${d.deployment.environment.slice(0, 23)}…` : d.deployment.environment} ↗`))))
-      .when(Boolean(agent), (el) => el.child(this.agentLine(i, agent, t)))
+      .when(Boolean(agent), (el) => el.child(this.agentLine(i, agent, t, "review", true)))
       .when(Boolean(addressed), (el) => el.child(this.agentLine(i, addressed, t, "address", !agent?.action)))
       .when(Boolean(qa), (el) => el.child(this.agentLine(i, qa, t, "qa", !agent?.action && !addressed?.action)))
       .when(Boolean(row.archived), (el) => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child("Archived: hidden until something changes · x lists it again")))
