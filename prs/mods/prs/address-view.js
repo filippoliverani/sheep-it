@@ -321,7 +321,7 @@ export class Address {
     if (host.busy || !this.canDiscard()) return;
     if (this.demo) return (host.note = "Demo reviews reset nothing");
     const { worktree, head, triage } = this.index;
-    host.busy = `Resetting #${this.item.number} to ${short(head)}…`;
+    host.busy = { says: `Resetting #${this.item.number} to ${short(head)}…` };
     cx.spawn(async (cx) => {
       try {
         await resetTo(worktree, head);
@@ -349,6 +349,7 @@ export class Address {
 
   // The first ⏎ on the pinned row asks; the second starts the fix run or Submit.
   first() {
+    if (this.host.busy) return;
     this.leaveEdit();
     const stage = this.stage();
     if (stage === "deciding" && tallyOf(this.decisions()).fix > 0) {
@@ -380,7 +381,7 @@ export class Address {
     };
     record({});
     const dir = this.index.dir ?? this.triageEntry().dir;
-    host.busy = `Submitting on #${n}…`;
+    host.busy = { id: "submit", says: `Submitting on #${n}…` };
     cx.spawn(async (cx) => {
       let step = "push";
       let posted = 0;
@@ -463,7 +464,7 @@ export class Address {
     else if (k === "up" || k === "k") this.move(-1);
     else if (shifted(e, "s")) this.pick("pinned");
     else if (shifted(e, "f")) { if (this.index.status === "running") host.startRun("address", this.item, cx); else this.rerun(cx); }
-    else if (shifted(e, "d")) { if (this.canDiscard()) this.asking = "discard"; }
+    else if (shifted(e, "d")) { if (this.canDiscard() && !host.busy) this.asking = "discard"; }
     else if (["1", "2", "3"].includes(k)) this.choose(r, CHOICES[Number(k) - 1][0]);
     else if (k === "e") this.act(r, "reply");
     else if (k === "p") this.act(r, "plan");
@@ -510,7 +511,7 @@ export class Address {
   footerText() {
     const host = this.host;
     const n = this.item.number;
-    if (host.busy || host.note || host.confirm?.say) return { text: host.busy ?? host.note ?? host.confirm.say, warn: false };
+    if (host.busy || host.note || host.confirm?.say) return { text: host.busy?.says ?? host.note ?? host.confirm.say, warn: false };
     const save = `${mac() ? "⌘" : "Ctrl+"}⏎`;
     if (this.discarding) return { text: `Discard your changes?  ·  esc again discards  ·  ${save} saves`, warn: true };
     if (this.editing) return { text: `${save} save  ·  esc discard  ·  moving on saves`, warn: false };
@@ -598,7 +599,7 @@ export class Address {
       .child(div().flex_none().text_color(t.ansi3).child("!"))
       .child(div().flex_none().text_color(t.foreground).child(said.line))
       .child(div().flex_1().min_w(0).text_color(t.dim).child(said.more))
-      .child(div().id("ad-rerun").flex_none().cursor_pointer().text_color(t.accent).on_click((_e, cx) => { this.rerun(cx); cx.notify(); }).child("Re-run triage"));
+      .child(this.host.slowLink("ad-rerun", "Re-run triage", t, `address ${this.url}`, (cx) => this.rerun(cx)));
   }
 
   outlineRow(r, on, t) {

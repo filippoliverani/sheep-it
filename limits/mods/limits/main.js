@@ -133,8 +133,8 @@ export default class Limits extends View {
         .child(div().text_color(t.foreground).child(p.text))
         .child(div().text_color(t.dim).child(p.fix))
         .when(p.detail !== p.text, (el) => el.child(div().id("limits-detail").truncate().text_size(11).text_color(t.dim).tooltip(p.detail).child(p.detail)))
-        .when(!p.config, (el) => el.child(div().id("limits-again").cursor_pointer().text_color(t.accent)
-          .on_click((_e, cx) => this.look(cx))
+        .when(!p.config, (el) => el.child(div().id("limits-again").text_color(this.loading ? t.dim : t.accent)
+          .when(!this.loading, (el) => el.cursor_pointer().on_click((_e, cx) => this.look(cx)))
           .child(this.loading ? "Trying…" : "Try again"))));
   }
 

@@ -205,7 +205,7 @@ export class Qa {
 
   footer(t, keys) {
     const host = this.host;
-    const said = host.busy ?? host.note ?? host.confirm?.say ?? null;
+    const said = host.busy?.says ?? host.note ?? host.confirm?.say ?? null;
     return host.keyFooter(t, said === null ? null : { text: said, warn: false }, keys);
   }
 
@@ -250,7 +250,7 @@ export class Qa {
       .child(div().flex_none().text_color(t.ansi3).child("!"))
       .child(div().flex_none().text_color(color).child(title))
       .child(div().flex_1().min_w(0).text_color(t.dim).child(says))
-      .child(div().id(id).flex_none().cursor_pointer().text_color(t.accent).on_click((_e, cx) => { this.rerun(cx); cx.notify(); }).child("Re-run QA"));
+      .child(this.host.slowLink(id, "Re-run QA", t, `qa ${this.url}`, (cx) => this.rerun(cx)));
   }
 
   movedBanner(t) {

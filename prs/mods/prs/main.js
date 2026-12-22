@@ -21,6 +21,7 @@ import { problemsOf, loudest, waitOf } from "./problems.js";
 import { langOf, langNamed, tokens, hunkRows, segments } from "./code.js";
 import { html } from "./plain.js";
 import { mac, shift, shifted, confirmLine } from "./keys.js";
+import { buttonOf } from "./busy.js";
 
 const REASONS = {
   "review-requested": ["review", "foreground"],
@@ -525,9 +526,9 @@ export default class Prs extends View {
     const { readOnly, command } = run.kind.settings();
     const cli = cliOf(command);
     const next = startOf(name, { entry, ok, redo, number: item.number, now: Date.now(), readOnly, cli, limits: shared("limits.data")?.[cli] });
-    if (next.stop) return this.stopRun(run.kind.key, run.what, item, entry, cx);
+    if (next.stop) return this.stopRun(name, item, entry, cx);
     if (next.ask) return ask(next.ask, next.say);
-    this.busy = `Preparing #${item.number}…`;
+    this.busy = { id: `${name} ${item.url}`, says: `Preparing #${item.number}…` };
     cx.notify();
     cx.spawn(async (cx) => {
       try {
@@ -616,15 +617,20 @@ export default class Prs extends View {
   }
 
   // Kills a running run (a hung agent, or a pid another process took after a reboot) and records it as failed in
-  // its index `key`. `what` names the run in the error toast.
-  stopRun(key, what, item, entry, cx) {
+  // its index. `name` is its start's in RUNS.
+  stopRun(name, item, entry, cx) {
+    const { what, kind: { key } } = RUNS[name];
+    this.busy = { id: `${name} ${item.url}`, says: `Stopping the run on #${item.number}…` };
+    cx.notify();
     cx.spawn(async (cx) => {
       try {
         await stop(entry.pid, entry.dir);
       } catch (e) {
+        this.busy = null;
         notify({ title: `${what} for #${item.number} did not stop`, body: String(e?.message ?? e), level: "error" });
-        return;
+        return cx.notify();
       }
+      this.busy = null;
       const now = shared(key)?.[item.url];
       if (now?.status === "running" && now.run === entry.run) this.track(key, { [item.url]: { ...now, status: "failed", finished: Date.now(), reason: "stopped by you", session: null } });
       this.dock();
@@ -656,7 +662,7 @@ export default class Prs extends View {
   startFix(item, cx, plans) {
     const triage = this.addressEntryOf(item.url);
     if (this.busy || triage?.kind !== "triage" || triage.status !== "ready") return;
-    this.busy = `Starting fixes on #${item.number}…`;
+    this.busy = { id: `fix ${item.url}`, says: `Starting fixes on #${item.number}…` };
     cx.notify();
     cx.spawn(async (cx) => {
       try {
@@ -709,7 +715,7 @@ export default class Prs extends View {
     if (this.demo) return (this.note = "Demo rows open nothing");
     const repo = checkoutOf(item);
     if (!repo) return cx.open_url(item.url);
-    this.busy = `Opening #${item.number}…`;
+    this.busy = { says: `Opening #${item.number}…` };
     cx.notify();
     cx.spawn(async (cx) => {
       try {
@@ -777,7 +783,7 @@ export default class Prs extends View {
   act(label, url, action, cx, onDone = () => {}) {
     if (this.busy) return;
     if (this.demo) return (this.note = "Demo rows send nothing to GitHub");
-    this.busy = label;
+    this.busy = { says: label };
     cx.notify();
     cx.spawn(async (cx) => {
       try {
@@ -1069,7 +1075,7 @@ export default class Prs extends View {
       .child(this.glyph(s, 12, t))
       .child(div().flex_none().text_color(s.glyph === "alert" ? t.ansi1 : t.foreground).child(what))
       .child(div().flex_1().min_w(0).truncate().child(rest.length ? `· ${rest.join(" · ")}` : ""))
-      .when(Boolean(s.action), (el) => el.child(this.button(`${name}-action-${item.url}`, s.action ?? "", t, (cx) => this.openOrStart(name, item, cx), primary)));
+      .when(Boolean(s.action), (el) => el.child(this.button(`${name}-action-${item.url}`, s.action ?? "", t, (cx) => this.openOrStart(name, item, cx), primary, RUNS[name].opens(this, item) ? null : `${name} ${item.url}`)));
   }
 
   mono(el) {
@@ -1234,12 +1240,46 @@ export default class Prs extends View {
   }
 
   // The primary action of a pane in solid, or a secondary one in the raised fill, as work draws its buttons.
-  button(id, label, t, action, primary = false) {
-    return div().id(id).h(26).px(10).flex().flex_none().items_center().rounded(6).text_size(12).cursor_pointer()
-      .bg(primary ? t.solid : t.raised).text_color(primary ? t.solid_foreground : t.foreground)
-      .hover((s) => s.opacity(0.8))
-      .on_click((_e, cx) => { action(cx); cx.notify(); })
-      .child(label);
+  // `slow` is the action's id in `busy`, for one that waits its turn; without it the button always works.
+  button(id, label, t, action, primary = false, slow = null) {
+    const b = buttonOf(slow && this.busy, slow, label);
+    const solid = primary && b.state !== "working";
+    return div().id(id).h(26).px(10).gap(6).flex().flex_none().items_center().rounded(6).text_size(12)
+      .bg(solid ? t.solid : t.raised).text_color(solid ? t.solid_foreground : t.foreground)
+      .when(b.state === "ready", (el) => el.cursor_pointer().hover((s) => s.opacity(0.8)).on_click((_e, cx) => { action(cx); cx.notify(); }))
+      .when(b.state === "blocked", (el) => el.opacity(0.5))
+      .when(b.state === "working", (el) => el.child(this.spinner(t)))
+      .child(b.label);
+  }
+
+  // The one solid button of a run's dialog, which starts what `slow` names. `look` is "ready", "asking" (its second
+  // press is due) or "refused"; `hint` is drawn beside it.
+  bigButton(id, label, hint, look, t, slow, action) {
+    const b = buttonOf(this.busy, slow, label);
+    const live = b.state === "ready" && look !== "refused";
+    const quiet = b.state === "working" || look === "refused";
+    return h_flex().flex_none().gap(10).items_center().pt(4)
+      .child(h_flex().id(id).flex_none().h(32).px(14).gap(8).items_center().rounded(7).font_semibold()
+        .bg(quiet ? t.raised : look === "asking" ? t.ansi3 : t.solid)
+        .text_color(b.state === "working" ? t.foreground : quiet ? t.dim : t.solid_foreground)
+        .when(live, (el) => el.cursor_pointer().on_click((_e, cx) => { action(cx); cx.notify(); }))
+        .when(b.state === "blocked", (el) => el.opacity(0.5))
+        .when(b.state === "working", (el) => el.child(this.spinner(t)))
+        .child(b.label))
+      .when(b.state === "ready", (el) => el.child(div().text_size(11.5).text_color(t.dim).child(hint)));
+  }
+
+  // An action drawn as accent text that waits its turn, as a banner's Re-run.
+  slowLink(id, label, t, slow, action) {
+    const b = buttonOf(this.busy, slow, label);
+    return h_flex().id(id).flex_none().gap(6).items_center().text_color(b.state === "ready" ? t.accent : t.dim)
+      .when(b.state === "ready", (el) => el.cursor_pointer().on_click((_e, cx) => { action(cx); cx.notify(); }))
+      .when(b.state === "working", (el) => el.child(this.spinner(t)))
+      .child(b.label);
+  }
+
+  spinner(t) {
+    return svg("mods/prs/spinner.svg").size(11).flex_none().text_color(t.working).spin(900);
   }
 
   // A secondary action drawn as text: muted, foreground under the pointer.
@@ -1363,14 +1403,14 @@ export default class Prs extends View {
           .when(p.kind !== "other", (el) => el.child(div().id(`prs-raw-${n}`).truncate().text_color(t.dim).tooltip(p.raw).child(p.raw))))))
       .child(h_flex().flex_wrap().gap(8)
         .child(div().text_color(t.dim).child(slow ? `${kept} Checking less often until this is fixed.` : kept))
-        .child(div().id("prs-again").cursor_pointer().text_color(t.accent)
-          .on_click((_e, cx) => { if (!this.loading) this.again(cx); })
+        .child(div().id("prs-again").text_color(this.loading ? t.dim : t.accent)
+          .when(!this.loading, (el) => el.cursor_pointer().on_click((_e, cx) => this.again(cx)))
           .child(this.loading ? "Trying…" : "Try again")));
   }
 
   hints(item) {
     if (this.missing) return "esc close";
-    if (this.busy) return this.busy;
+    if (this.busy) return this.busy.says;
     if (this.note) return this.note;
     if (this.sel && this.sel === this.wanted && this.data() && item?.url !== this.sel) return "That pull request is not listed: it was closed, it asks nothing of you, or its repo is not in config.js  ·  j k move  ·  esc close";
     if (this.confirm && this.confirm.url !== item?.url) this.confirm = null;

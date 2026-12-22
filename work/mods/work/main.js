@@ -6,6 +6,7 @@ import { problemsOf } from "./problems.js";
 import { when } from "./comments.js";
 import { html } from "./plain.js";
 import { numberWidth } from "./numbers.js";
+import { buttonOf } from "./busy.js";
 import { SOURCES, load, fresh, rowsOf, landingAt, scopesOf, scopeFor, jump, repoFor, ticketDetail, slugOf, nestedNumbers, keyIn, worktreeFor, spaceAt, projectOf, trackerOf, DEMO, DEMO_DETAIL, DEMO_TRACKERS } from "./data.js";
 
 const CI = { SUCCESS: ["✓", "ansi2"], FAILURE: ["✗", "ansi1"], ERROR: ["✗", "ansi1"], PENDING: ["◌", "ansi3"], EXPECTED: ["◌", "ansi3"] };
@@ -235,11 +236,12 @@ export default class Work extends View {
     return this.data()?.repos.some((r) => r.slug === row.pr.repo) ? "Create worktree and open" : "Open in browser";
   }
 
-  go(row, cx) {
+  // `asked` is the row whose button started it: a ticket goes to one of its own rows.
+  go(row, cx, asked = row) {
     if (!row || this.busy || this.demo) return;
     if (row.kind === "ticket") {
       const kid = row.kids.find((k) => k.space) ?? (row.space ? null : row.kids.find((k) => k.tree) ?? row.kids[0]);
-      if (kid) return this.go(kid, cx);
+      if (kid) return this.go(kid, cx, asked);
       if (row.space) return this.show(row.space);
       const link = this.url(row);
       return !this.homes().length && link ? cx.open_url(link) : this.begin(row.ticket, cx);
@@ -250,7 +252,7 @@ export default class Work extends View {
     if (row.tree) return this.open(row.tree.path, name);
     const repo = this.data().repos.find((r) => r.slug === row.pr.repo);
     if (!repo) return cx.open_url(row.pr.url);
-    this.busy = `Opening #${row.pr.number}…`;
+    this.busy = { id: `go ${asked.id}`, says: `Opening #${row.pr.number}…` };
     cx.notify();
     cx.spawn(async (cx) => {
       try {
@@ -289,7 +291,7 @@ export default class Work extends View {
 
   transition(ticket, status, cx) {
     if (this.busy) return;
-    this.busy = `Moving ${ticket.key} to ${status}…`;
+    this.busy = { id: `move ${ticket.key} ${status}`, says: `Moving ${ticket.key} to ${status}…` };
     cx.notify();
     cx.spawn(async (cx) => {
       try {
@@ -415,12 +417,16 @@ export default class Work extends View {
       .when(Boolean(mark), (el) => el.child(mark));
   }
 
-  button(id, label, t, action, primary = false) {
-    return div().id(id).h(26).px(10).flex().flex_none().items_center().rounded(6).text_size(12).cursor_pointer()
-      .bg(primary ? t.solid : t.raised).text_color(primary ? t.solid_foreground : t.foreground)
-      .hover((s) => s.opacity(0.8))
-      .on_click((_e, cx) => action(cx))
-      .child(label);
+  // `slow` is the action's id in `busy`, for one that waits its turn; without it the button always works.
+  button(id, label, t, action, primary = false, slow = null) {
+    const b = buttonOf(slow && this.busy, slow, label);
+    const solid = primary && b.state !== "working";
+    return div().id(id).h(26).px(10).gap(6).flex().flex_none().items_center().rounded(6).text_size(12)
+      .bg(solid ? t.solid : t.raised).text_color(solid ? t.solid_foreground : t.foreground)
+      .when(b.state === "ready", (el) => el.cursor_pointer().hover((s) => s.opacity(0.8)).on_click((_e, cx) => action(cx)))
+      .when(b.state === "blocked", (el) => el.opacity(0.5))
+      .when(b.state === "working", (el) => el.child(svg("mods/work/spinner.svg").size(11).flex_none().text_color(t.working).spin(900)))
+      .child(b.label);
   }
 
   plain(id, text, color) {
@@ -459,7 +465,7 @@ export default class Work extends View {
         .when(Boolean(tag), (el) => el.child(this.copyable(div().flex_none().px(4).mx(-4).rounded(5).text_size(TITLE).text_color(t.dim).hover((s) => s.bg(t.hover)).child(tag), `copy-tag-${row.id}`, tag))))
       .child(div().text_size(11.5).text_color(t.dim).child(this.plain(`sel-facts-${row.id}`, [...facts, where].filter(Boolean).join("  ·  "), t.dim)))
       .child(h_flex().flex_none().flex_wrap().gap(6)
-        .child(this.button("act-go", verb, t, (cx) => this.go(row, cx), true))
+        .child(this.button("act-go", verb, t, (cx) => this.go(row, cx), true, `go ${row.id}`))
         .when(row.kind === "ticket" && homes.length <= 1 && !starts(verb) && !(own && verb === web), (el) => el.child(this.button("act-new", "New session", t, () => this.start(row.ticket))))
         .when(Boolean(p) && this.hasPrs(), (el) => el.child(this.button("act-read", "Read in Pull requests", t, () => this.read(row))))
         .when(Boolean(link) && !(own && verb === web), (el) => el.child(this.button("act-web", web, t, (cx) => cx.open_url(link)))))
@@ -477,7 +483,7 @@ export default class Work extends View {
           .when(i === armed.i, (el) => el.child(div().flex_none().text_size(11).text_color(t.dim).child("⏎")))))))
       .when(moves.length > 0, (el) => el.child(h_flex().flex_none().flex_wrap().gap(6).items_center()
         .child(div().text_size(11.5).text_color(t.dim).child("Move to"))
-        .children(moves.map((s, i) => this.button(`act-move-${i}`, this.confirm?.key === row.ticket.key && this.confirm.status === s ? `Confirm ${s}` : s, t, (cx) => this.arm(row.ticket, s, cx))))))
+        .children(moves.map((s, i) => this.button(`act-move-${i}`, this.confirm?.key === row.ticket.key && this.confirm.status === s ? `Confirm ${s}` : s, t, (cx) => this.arm(row.ticket, s, cx), false, `move ${row.ticket.key} ${s}`)))))
       .when(this.alone && row.kind === "ticket" && row.kids.length > 0, (el) => el.child(v_flex().flex_none().py(4).rounded(8).border_1().border_color(t.border)
         .children(row.kids.map((k) => this.row(k, t, false, false, this.numberW())))))
       .child(v_flex().id("work-body").flex_1().min_h(0).gap(10).overflow_y_scrollbar().text_size(12.5).text_color(t.foreground)
@@ -547,8 +553,8 @@ export default class Work extends View {
           .when(p.kind !== "other", (el) => el.child(div().id(`work-raw-${n}`).truncate().text_color(t.dim).tooltip(p.raw).child(p.raw))))))
       .child(h_flex().flex_wrap().gap(8)
         .child(div().text_color(t.dim).child("A source that failed keeps its last rows."))
-        .child(div().id("work-again").cursor_pointer().text_color(t.accent)
-          .on_click((_e, cx) => { if (!this.loading) this.again(cx); })
+        .child(div().id("work-again").text_color(this.loading ? t.dim : t.accent)
+          .when(!this.loading, (el) => el.cursor_pointer().on_click((_e, cx) => this.again(cx)))
           .child(this.loading ? "Trying…" : "Try again")));
   }
 
@@ -672,7 +678,7 @@ export default class Work extends View {
           .child(rows.length ? this.list(rows, sel, t) : this.empty(t))))
         .child(this.detail(sel, t)))
       .child(h_flex().h(28).flex_none().px(14).items_center().border_t(1).border_color(t.border).text_size(11).text_color(this.busy ? t.working : c || pk ? t.ansi3 : t.dim)
-        .child(this.missing ? "esc close" : this.busy ?? this.note ?? (c ? confirmLine(`Move ${c.key} to ${c.status}?`, "⏎ confirm", "click again") : pk ? confirmLine(`Start ${pk.key} in ${this.homes()[pk.i]?.slug.split("/").pop()}?`, "⏎ start", "↑↓ other repo") : h_flex().flex_1().min_w(0).gap(14).items_center()
+        .child(this.missing ? "esc close" : this.busy?.says ?? this.note ?? (c ? confirmLine(`Move ${c.key} to ${c.status}?`, "⏎ confirm", "click again") : pk ? confirmLine(`Start ${pk.key} in ${this.homes()[pk.i]?.slug.split("/").pop()}?`, "⏎ start", "↑↓ other repo") : h_flex().flex_1().min_w(0).gap(14).items_center()
           // Most needed first; a hint that does not fit wraps onto the hidden second line, so it drops whole.
           .child(h_flex().flex_1().min_w(0).h(28).flex_wrap().content_start().gap_x(14).overflow_hidden()
             .children([["⏎", "go"], [`${cmd()}N`, "new session"], this.hasPrs() && (!this.alone || this.prOf(sel)) && [`${cmd()}G`, "pull request"], [`${cmd()}O`, this.site(sel)], !this.alone && several && [`${cmd()}F`, "next project"], [`${cmd()}R`, "refresh"], !this.alone && ["↑↓", "move"]]

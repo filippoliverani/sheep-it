@@ -357,7 +357,7 @@ export class Review {
 
   // The first ⏎ on Submit asks; the second posts.
   firstPost() {
-    if (this.mine.posted) return;
+    if (this.host.busy || this.mine.posted) return;
     this.leaveEdit();
     if (this.demo) return (this.host.note = "Demo reviews send nothing to GitHub");
     const got = payloadOf(this.payloadArgs());
@@ -375,7 +375,7 @@ export class Review {
     this.leaveEdit();
     const got = payloadOf(this.payloadArgs());
     if (got.error) return (host.note = got.error);
-    host.busy = `Posting review on #${this.item.number}…`;
+    host.busy = { id: "post", says: `Posting review on #${this.item.number}…` };
     cx.spawn(async (cx) => {
       try {
         await postReview(this.item.repo, this.item.number, got.payload, this.entry.dir);
@@ -466,7 +466,7 @@ export class Review {
   footer(t, keys) {
     const host = this.host;
     const save = `${mac() ? "⌘" : "Ctrl+"}⏎`;
-    const said = host.busy ?? host.note ?? host.confirm?.say ?? (this.posting ? this.confirmText() : null)
+    const said = host.busy?.says ?? host.note ?? host.confirm?.say ?? (this.posting ? this.confirmText() : null)
       ?? (this.discarding ? `Discard your changes?  ·  esc again discards  ·  ${save} saves` : null)
       ?? (this.editing ? `${save} save  ·  esc discard  ·  moving on saves` : null);
     return host.keyFooter(t, said === null ? null : { text: said, warn: this.posting || this.discarding }, keys);
@@ -522,7 +522,7 @@ export class Review {
       .child(div().flex_none().text_color(t.ansi3).child("!"))
       .child(div().flex_none().text_color(t.foreground).child(`Reviewed ${this.entry.head.slice(0, 7)} · ${since}`))
       .child(div().flex_1().min_w(0).text_color(t.dim).child("A re-run sets your kept and edited drafts aside to decide again; undecided findings and dropped drafts are not carried over."))
-      .child(div().id("review-rerun").flex_none().cursor_pointer().text_color(t.accent).on_click((_e, cx) => { this.rerun(cx); cx.notify(); }).child("Re-run review"));
+      .child(this.host.slowLink("review-rerun", "Re-run review", t, `review ${this.url}`, (cx) => this.rerun(cx)));
   }
 
   outlineRow(r, on, t) {
@@ -731,11 +731,7 @@ export class Review {
         .when(dropped.length > 0, (el) => el.child(line("✗", "dim", `${dropped.length} dropped`, null))))
       .child(posted
         ? div().flex_none().text_color(t.muted).child(`Posted ${spanOf(Date.now() - posted.at)} ago as ${labelOf(verdict)} · ${KEYS.open} opens it on GitHub`)
-        : h_flex().flex_none().gap(10).items_center().pt(4)
-          .child(h_flex().id("rv-post").flex_none().h(32).px(14).gap(8).items_center().rounded(7).font_semibold()
-            .bg(refused ? t.raised : this.posting ? t.ansi3 : t.solid).text_color(refused ? t.dim : t.solid_foreground)
-            .when(!refused, (el) => el.cursor_pointer().on_click((_e, cx) => { if (this.posting) { this.posting = false; this.post(cx); } else this.firstPost(); cx.notify(); }))
-            .child(this.posting ? "⏎ again to post" : `Post review as ${labelOf(verdict)}`))
-          .child(div().text_size(11.5).text_color(t.dim).child(refused ?? (this.posting ? "esc cancels" : "⏎"))));
+        : h.bigButton("rv-post", this.posting ? "⏎ again to post" : `Post review as ${labelOf(verdict)}`, refused ?? (this.posting ? "esc cancels" : "⏎"),
+          refused ? "refused" : this.posting ? "asking" : "ready", t, "post", (cx) => { if (this.posting) { this.posting = false; this.post(cx); } else this.firstPost(); }));
   }
 }

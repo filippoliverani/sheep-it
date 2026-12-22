@@ -47,6 +47,8 @@ jobs:
           cmp prs/mods/prs/plain.test.js work/mods/work/plain.test.js
           cmp prs/mods/prs/numbers.js work/mods/work/numbers.js
           cmp prs/mods/prs/numbers.test.js work/mods/work/numbers.test.js
+          cmp prs/mods/prs/busy.js work/mods/work/busy.js
+          cmp prs/mods/prs/busy.test.js work/mods/work/busy.test.js
       - name: Shell scripts
         run: |
           for f in plugins/lib/*.sh scripts/*.sh; do sh -n "$f"; done

@@ -35,15 +35,6 @@ export class AddressPanes {
       .when(Boolean(where), (el) => el.child((plainWhere ? div() : h.mono(div())).min_w(0).truncate().text_size(11).text_color(t.dim).child(where ?? "")));
   }
 
-  button(id, label, hint, state, t, onClick) {
-    return h_flex().flex_none().gap(10).items_center().pt(4)
-      .child(h_flex().id(id).flex_none().h(32).px(14).gap(8).items_center().rounded(7).font_semibold()
-        .bg(state === "refused" ? t.raised : state === "asking" ? t.ansi3 : t.solid).text_color(state === "refused" ? t.dim : t.solid_foreground)
-        .when(state !== "refused", (el) => el.cursor_pointer().on_click((_e, cx) => { onClick(cx); cx.notify(); }))
-        .child(label))
-      .child(div().text_size(11.5).text_color(t.dim).child(hint));
-  }
-
   // A box with a raised header: the reply, the fix plan, the fix, the conversation comment.
   textBox(name, where, state, actions, body, t, on = false) {
     return v_flex().flex_none().rounded(8).border_1().border_color(on ? t.accent : t.border).overflow_hidden()
@@ -234,8 +225,8 @@ export class AddressPanes {
         .when(tally.reply > 0, (el) => el.child(this.line("◇", "muted", `${tally.reply} reply only, posted at Submit`, null, t, "muted")))
         .when(tally.skip > 0, (el) => el.child(this.line("✗", "dim", `${tally.skip} skipped`, null, t, "muted"))))
       .child(got.error
-        ? this.button("ad-run", `Run fixes on ${plural(tally.fix, "comment")}`, got.error, "refused", t, () => {})
-        : this.button("ad-run", asking ? "⏎ again to start" : `Run fixes on ${plural(tally.fix, "comment")}`, asking ? "esc cancels" : "⏎", asking ? "asking" : "ready", t,
+        ? this.host.bigButton("ad-run", `Run fixes on ${plural(tally.fix, "comment")}`, got.error, "refused", t, `fix ${this.dialog.url}`, () => {})
+        : this.host.bigButton("ad-run", asking ? "⏎ again to start" : `Run fixes on ${plural(tally.fix, "comment")}`, asking ? "esc cancels" : "⏎", asking ? "asking" : "ready", t, `fix ${this.dialog.url}`,
           (cx) => { if (this.dialog.asking === "run") { this.dialog.asking = null; this.dialog.startFix(cx); } else this.dialog.first(); }));
   }
 
@@ -371,8 +362,8 @@ export class AddressPanes {
       .when(!done && Boolean(got?.warn), (el) => el.child(h_flex().flex_none().px(10).py(6).gap(6).items_center().rounded(7).bg(t.raised).text_size(11.5)
         .child(div().flex_none().text_color(t.ansi3).child("!")).child(div().flex_none().text_color(t.foreground).child(got?.warn ?? ""))))
       .when(!done, (el) => el.child(refused
-        ? this.button("ad-post", label, refused, "refused", t, () => {})
-        : this.button("ad-post", asking ? (got.push ? "⏎ again to push and post" : "⏎ again to post") : label, hint, asking ? "asking" : "ready", t,
+        ? h.bigButton("ad-post", label, refused, "refused", t, "submit", () => {})
+        : h.bigButton("ad-post", asking ? (got.push ? "⏎ again to push and post" : "⏎ again to post") : label, hint, asking ? "asking" : "ready", t, "submit",
           (cx) => { if (this.dialog.asking === "submit") { this.dialog.asking = null; this.dialog.post(cx); } else this.dialog.first(); })));
   }
 }
