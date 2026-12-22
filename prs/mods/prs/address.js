@@ -9,18 +9,23 @@ const firstLine = (v) => text(v).split("\n").find((l) => l.trim())?.trim() ?? ""
 const loginOf = (author) => author?.login ?? "ghost";
 const isBot = (author) => author?.__typename === "Bot";
 const nodes = (x) => x?.nodes ?? [];
+// The others' sent reviews with a body, and their conversation comments: what a triage lists besides threads.
+const theirReviews = (raw, me) => nodes(raw.reviews).filter((r) => loginOf(r.author) !== me && r.state !== "PENDING" && text(r.body).trim());
+const theirComments = (raw, me) => nodes(raw.comments).filter((c) => loginOf(c.author) !== me);
 export const short = (sha) => String(sha ?? "").slice(0, 7);
 export const replies = (n) => (n === 1 ? "1 reply" : `${n} replies`);
 
 // The comments others left that are still to answer, oldest first, from the `ADDRESS` query's `resource` (runs.js).
 // A thread counts while it is open and someone else spoke last; a review body or a conversation comment counts
-// when it came after my latest conversation comment or non-empty review body.
-export function commentsOf(raw, me) {
+// when it came after my latest conversation comment or non-empty review body, or after `after`, what a submitted
+// round already read (`handledOf`), whichever is later.
+export function commentsOf(raw, me, after = "") {
   const mine = [
     ...nodes(raw.comments).filter((c) => loginOf(c.author) === me).map((c) => c.createdAt),
     ...nodes(raw.reviews).filter((r) => loginOf(r.author) === me && r.state !== "PENDING" && text(r.body).trim()).map((r) => r.submittedAt),
   ].filter(Boolean).sort();
-  const since = mine.at(-1) ?? "";
+  const said = mine.at(-1) ?? "";
+  const since = after > said ? after : said;
   // `comments` holds a thread's latest messages, `opening` its first, which a long thread leaves out of `comments`.
   const saidIn = (th) => [...nodes(th.opening).filter((o) => !nodes(th.comments).some((c) => c.url === o.url)), ...nodes(th.comments)];
   const threads = nodes(raw.reviewThreads).filter((th) => !th.isResolved && !th.isOutdated && nodes(th.comments).length && loginOf(nodes(th.comments).at(-1).author) !== me)
@@ -33,12 +38,15 @@ export function commentsOf(raw, me) {
         thread: said.map((c) => ({ author: loginOf(c.author), bot: isBot(c.author), at: c.createdAt, body: text(c.body) })),
       };
     });
-  const reviews = nodes(raw.reviews).filter((r) => loginOf(r.author) !== me && r.state !== "PENDING" && text(r.body).trim() && r.submittedAt > since)
+  const reviews = theirReviews(raw, me).filter((r) => r.submittedAt > since)
     .map((r) => ({ id: r.id, kind: "review", author: loginOf(r.author), bot: isBot(r.author), url: r.url, at: r.submittedAt, body: r.body }));
-  const conversation = nodes(raw.comments).filter((c) => loginOf(c.author) !== me && c.createdAt > since)
+  const conversation = theirComments(raw, me).filter((c) => c.createdAt > since)
     .map((c) => ({ id: c.id, kind: "conversation", author: loginOf(c.author), bot: isBot(c.author), url: c.url, at: c.createdAt, body: text(c.body) }));
   return [...threads, ...reviews, ...conversation].sort((a, b) => a.at.localeCompare(b.at));
 }
+
+// The time of the newest review body or conversation comment from someone else in `raw`, "" when there is none.
+export const latestOf = (raw, me) => [...theirReviews(raw, me).map((r) => r.submittedAt), ...theirComments(raw, me).map((c) => c.createdAt)].filter(Boolean).sort().at(-1) ?? "";
 
 // A comment's own title when the agent gave none: the first line of what was asked, never a thread's latest "+1".
 const titleOf = (comment) => firstLine(comment.thread?.[0]?.body ?? comment.body).replace(/`/g, "");
@@ -134,15 +142,36 @@ export function rerequestOf(reviews, me) {
 // The triage run a prs.address entry stands on: a fix run carries its triage, which prs.answers is keyed by.
 export const triageRunOf = (entry) => (entry.kind === "fix" ? entry.triage?.run : entry.run);
 
+// Whether `answers`, a prs.answers entry, is the finished Submit of the triage run `entry` stands on.
+const submittedFor = (entry, answers) => Boolean(answers?.submitted?.at) && answers.run === triageRunOf(entry);
+
+// The time up to which a submitted round already read review bodies and conversation comments: the next triage's
+// cutoff. A round re-run before its Submit keeps the cutoff it read with (`after`); one submitted moves it to the
+// newest it read (`latest`). A fix entry stands on its triage.
+export function handledOf(entry, answers) {
+  const triage = entry?.kind === "fix" ? entry.triage : entry;
+  if (!triage) return "";
+  const after = triage.after ?? "";
+  const latest = triage.latest ?? "";
+  return submittedFor(entry, answers) && latest > after ? latest : after;
+}
+
+// Whether someone else spoke after this address review was submitted: its prs.answers entry is the same triage run's
+// and its Submit finished. `heard` is the item's from prs.data, an ISO time; `submitted.at` is ms.
+export const heardSince = (entry, answers, heard) => Boolean(entry && heard && submittedFor(entry, answers) && Date.parse(heard) > answers.submitted.at);
+
 // What the list says about a pull request's address review, in `statusOf`'s shape (review.js).
-// `entry` is its prs.address entry, `answers` its prs.answers entry.
-export function addressStatusOf(entry, answers, now) {
+// `entry` is its prs.address entry, `answers` its prs.answers entry, `heard` the item's.
+export function addressStatusOf(entry, answers, now, heard = null) {
   if (!entry) return null;
-  const sent = answers?.submitted;
-  if (sent?.at && answers.run === triageRunOf(entry)) {
+  if (submittedFor(entry, answers)) {
+    const sent = answers.submitted;
     const span = spanOf(now - sent.at);
     const said = `Addressed ${span} ago`;
     const more = [sent.pushed && "pushed", sent.replies?.length && replies(sent.replies.length), sent.requested?.length && `re-requested ${sent.requested.join(", ")}`].filter(Boolean);
+    if (heardSince(entry, answers, heard)) {
+      return { glyph: "check", count: null, color: "accent", tip: `${said} · new comments since`, line: [said, "new comments since", ...more].join(" · "), action: "Triage new comments" };
+    }
     return { glyph: "check", count: null, color: "dim", tip: said, line: [said, ...more].join(" · "), action: "Open" };
   }
   const step = entry.kind === "fix" ? "fixes" : "triage";
@@ -175,7 +204,8 @@ export function addressStatusOf(entry, answers, now) {
 }
 
 // Whether ⇧F opens the address dialog (a run to follow, decisions to make, a failed fix to clear) rather than starting a triage.
-export const addressOpens = (entry) => entry?.status === "running" || entry?.status === "ready" || (entry?.status === "failed" && entry.kind === "fix");
+// A submitted one someone spoke after starts a triage instead.
+export const addressOpens = (entry, answers = null, heard = null) => !heardSince(entry, answers, heard) && (entry?.status === "running" || entry?.status === "ready" || (entry?.status === "failed" && entry.kind === "fix"));
 
 // Whether ⇧F is offered: on my own pull request, with something to answer or a run already there.
 export const canAddress = (item, entry) => Boolean(item?.mine) && (item.reasons.includes("unanswered-comments") || item.reasons.includes("changes-requested") || Boolean(item.heard) || Boolean(entry));

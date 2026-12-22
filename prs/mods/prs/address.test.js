@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { commentsOf, triageOf, fixOf, blockedOf, runningBeside, pushArgsOf, rerequestOf, addressStatusOf, addressOpens, canAddress, patchFiles, DEMO_COMMENTS, DEMO_TRIAGE, DEMO_FIX } from "./address.js";
+import { commentsOf, latestOf, handledOf, triageOf, fixOf, blockedOf, runningBeside, pushArgsOf, rerequestOf, addressStatusOf, addressOpens, canAddress, heardSince, patchFiles, DEMO_COMMENTS, DEMO_TRIAGE, DEMO_FIX } from "./address.js";
 
 const MIN = 60000;
 const user = (login) => ({ login, __typename: "User" });
@@ -60,6 +60,46 @@ test("review bodies and conversation comments count only after my last conversat
   assert.deepEqual(commentsOf(RAW, "me").filter((c) => c.kind !== "thread").map((c) => c.id), ["R1", "IC3"]);
   const later = { ...RAW, reviews: { nodes: [...RAW.reviews.nodes, { id: "R5", author: user("me"), state: "COMMENTED", body: "Thanks, all answered.", submittedAt: at("09:50"), url: url("r5") }] } };
   assert.deepEqual(commentsOf(later, "me").filter((c) => c.kind !== "thread").map((c) => c.id), ["IC3"]);
+});
+
+const R6 = { id: "R6", author: bot("review-bot"), state: "COMMENTED", body: "Summary.", submittedAt: at("10:06"), url: url("r6") };
+
+test("the newest review body or conversation comment from someone else is what a triage read up to", () => {
+  assert.equal(latestOf(RAW, "me"), "2026-12-01T10:00:00Z");
+  assert.equal(latestOf({ ...RAW, reviews: { nodes: [...RAW.reviews.nodes, R6] } }, "me"), "2026-12-01T10:06:00Z");
+  assert.equal(latestOf({ ...RAW, reviews: { nodes: [] }, comments: { nodes: [RAW.comments.nodes[1]] } }, "me"), "");
+});
+
+test("a triage after a submitted round reads only the review bodies and conversation comments that came after it", () => {
+  const rest = (raw, after) => commentsOf(raw, "me", after).filter((c) => c.kind !== "thread").map((c) => c.id);
+  assert.deepEqual(rest(RAW, at("10:00")), []);
+  assert.deepEqual(commentsOf(RAW, "me", at("10:00")).map((c) => c.id), ["T5", "T1"]);
+  const arrived = {
+    ...RAW,
+    comments: { nodes: [...RAW.comments.nodes, { id: "IC4", author: user("bob"), body: "One more.", createdAt: at("10:05"), url: url("ic4") }] },
+    reviews: { nodes: [...RAW.reviews.nodes, R6] },
+  };
+  assert.deepEqual(rest(arrived, at("10:00")), ["IC4", "R6"]);
+  assert.deepEqual(rest(RAW, at("07:00")), ["R1", "IC3"]);
+  const later = { ...RAW, reviews: { nodes: [...RAW.reviews.nodes, { id: "R5", author: user("me"), state: "COMMENTED", body: "Thanks, all answered.", submittedAt: at("09:50"), url: url("r5") }] } };
+  assert.deepEqual(rest(later, at("09:00")), ["IC3"]);
+  assert.deepEqual(rest(RAW, ""), ["R1", "IC3"]);
+});
+
+test("what a round handled is what it read once it is submitted, else what the round before it handled", () => {
+  const first = { kind: "triage", run: "100", status: "ready", after: "", latest: at("10:00") };
+  const sent = { run: "100", submitted: { replies: ["T1"], at: NOW } };
+  assert.equal(handledOf(null, null), "");
+  assert.equal(handledOf(first, null), "");
+  assert.equal(handledOf(first, sent), "2026-12-01T10:00:00Z");
+  assert.equal(handledOf(first, { ...sent, run: "99" }), "");
+  assert.equal(handledOf(first, { run: "100", submitted: { failed: { step: "reply", reason: "x" } } }), "");
+  assert.equal(handledOf({ kind: "fix", run: "200", status: "ready", triage: first }, sent), "2026-12-01T10:00:00Z");
+  const second = { kind: "triage", run: "300", status: "ready", after: at("10:00"), latest: at("10:06") };
+  assert.equal(handledOf(second, null), "2026-12-01T10:00:00Z");
+  assert.equal(handledOf(second, { run: "300", submitted: { at: NOW } }), "2026-12-01T10:06:00Z");
+  assert.equal(handledOf({ ...second, latest: "" }, { run: "300", submitted: { at: NOW } }), "2026-12-01T10:00:00Z");
+  assert.equal(handledOf({ kind: "triage", run: "100", status: "ready" }, sent), "");
 });
 
 test("a bot's comment is marked as a bot's", () => {
@@ -233,6 +273,29 @@ test("a running triage reads its minutes, a ready fix its fixed count and test r
   assert.deepEqual(addressStatusOf({ ...fixing, status: "ready", counts: { fixed: 3, notFixed: 0, passed: true } }, answers, NOW),
     { glyph: "check", count: null, color: "dim", tip: "Addressed 3m ago", line: "Addressed 3m ago · pushed · 2 replies · re-requested alice", action: "Open" });
   assert.equal(addressStatusOf(ready, { ...answers, run: "99" }, NOW).glyph, "pen");
+});
+
+test("an address review someone spoke after is triaged again, not opened", () => {
+  const ready = { ...triageEntry, status: "ready", finished: NOW - 5 * MIN, counts: { comments: 5, fix: 3, reply: 1, unreadable: 0, unanswered: 0 } };
+  const done = { kind: "fix", run: "200", head: "c3c3c3c9", started: NOW - 6 * MIN, asked: 3, status: "ready", triage: ready, counts: { fixed: 3, notFixed: 0, passed: true } };
+  const answers = { run: "100", submitted: { pushed: "d4", replies: ["T1", "T5"], comment: true, requested: ["alice"], at: NOW - 3 * MIN } };
+  const after = "2026-12-01T11:58:00Z";
+  const before = "2026-12-01T11:50:00Z";
+  assert.equal(heardSince(done, answers, after), true);
+  assert.equal(heardSince(done, answers, before), false);
+  assert.equal(heardSince(done, answers, null), false);
+  assert.equal(heardSince(done, { ...answers, run: "99" }, after), false);
+  assert.equal(heardSince(done, { run: "100", submitted: { failed: { step: "reply", reason: "x" } } }, after), false);
+  assert.equal(heardSince(null, answers, after), false);
+  assert.equal(addressOpens(done, answers, after), false);
+  assert.equal(addressOpens(done, answers, before), true);
+  assert.equal(addressOpens(done, null, after), true);
+  assert.deepEqual(addressStatusOf(done, answers, NOW, after), {
+    glyph: "check", count: null, color: "accent", tip: "Addressed 3m ago · new comments since",
+    line: "Addressed 3m ago · new comments since · pushed · 2 replies · re-requested alice", action: "Triage new comments",
+  });
+  assert.deepEqual(addressStatusOf(done, answers, NOW, before),
+    { glyph: "check", count: null, color: "dim", tip: "Addressed 3m ago", line: "Addressed 3m ago · pushed · 2 replies · re-requested alice", action: "Open" });
 });
 
 test("a failed run names the step that failed", () => {

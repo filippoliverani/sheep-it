@@ -40,6 +40,8 @@ export function chose(entry, id, change) {
 export const canChoose = (decision, choice, started) => !started || (decision.choice !== "fix" && choice !== "fix");
 export const CHOICES = [["fix", "Fix"], ["reply", "Reply only"], ["skip", "Skip"]];
 export const STARTED = ["fixing", "fix-failed", "checking", "submitted"];
+// The stages whose footer offers `⇧F re-run triage` on the Overview and on a comment.
+export const canRerun = (stage) => stage === "deciding" || stage === "submitted";
 export const bare = (text) => String(text ?? "").split("\n")[0].replace(/`/g, "");
 
 const HEADS = [["thread", "Threads"], ["review", "Reviews"], ["conversation", "Conversation"]];

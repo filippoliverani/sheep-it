@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { triageOf, DEMO_COMMENTS, DEMO_TRIAGE } from "./address.js";
-import { prefillOf, decisionsOf, chose, canChoose, outlineOf, tallyOf, stageOf, discardableOf, stepsOf, startOf, plansOf, conversationOf, submitOf, answersFor } from "./answers.js";
+import { prefillOf, decisionsOf, chose, canChoose, canRerun, outlineOf, tallyOf, stageOf, discardableOf, stepsOf, startOf, plansOf, conversationOf, submitOf, answersFor } from "./answers.js";
 
 // The demo triage: c1 and c2 confirmed with a plan, c3 refuted, c4 unproven with a plan (a review body), c5 a bot notice.
 const TRIAGE = triageOf({ code: "0", stdout: JSON.stringify(DEMO_TRIAGE), stderr: "", out: null }, DEMO_COMMENTS).triage;
@@ -189,4 +189,12 @@ test("a re-triage carries touched decisions aside, drops untouched ones and comm
   assert.deepEqual(answersFor(old, "t3", TRIAGE), { run: "t3", items: { c1: { reply: "Mine.", touched: true, aside: true } }, rerequest: false, opened: 7, submitted: null });
   assert.equal(answersFor(old, "t2", TRIAGE), old);
   assert.deepEqual(answersFor(null, "t3", TRIAGE), fresh);
+});
+
+test("a re-run of the triage is offered while deciding and once submitted", () => {
+  assert.equal(canRerun("deciding"), true);
+  assert.equal(canRerun("submitted"), true);
+  assert.equal(canRerun("checking"), false);
+  assert.equal(canRerun("fixing"), false);
+  assert.equal(canRerun("triaging"), false);
 });

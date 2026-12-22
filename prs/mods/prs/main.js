@@ -4,7 +4,7 @@ import { theme, settings, nextCommand, props, shared, setShared, closeOverlay, o
 import { config, configure, listingOf } from "./settings.js";
 import { fill, fitsRead, resultOf, statusOf, opens, readyUnseen, startOf, catchUp, STARTS, DEMO_REVIEWS } from "./review.js";
 import { pullOf, launch, runFiles, alive, stop, headOf, gitIn, addressInput, worktreeState } from "./runs.js";
-import { commentsOf, triageOf, fixOf, blockedOf, runningBeside, addressStatusOf, addressOpens, canAddress, DEMO_ADDRESS } from "./address.js";
+import { commentsOf, latestOf, handledOf, triageOf, fixOf, blockedOf, runningBeside, addressStatusOf, addressOpens, canAddress, heardSince, DEMO_ADDRESS } from "./address.js";
 import { prefillOf } from "./answers.js";
 import { cliOf } from "./agents.js";
 import { qaResultOf, countsOf, qaStatusOf, qaOpens, DEMO_QA } from "./qa.js";
@@ -584,12 +584,15 @@ export default class Prs extends View {
       this.note = blocked;
       return false;
     }
-    const comments = commentsOf(await addressInput(item.url), shared("prs.data")?.me ?? "");
+    const raw = await addressInput(item.url);
+    const me = shared("prs.data")?.me ?? "";
+    const after = handledOf(this.addressEntryOf(item.url), this.answersOf(item.url));
+    const comments = commentsOf(raw, me, after);
     if (!comments.length) {
       this.note = `Nothing to address on #${item.number}`;
       return false;
     }
-    await this.launchRun(KINDS.triage, item, worktree, head, { "diff.patch": patch, "comments.json": JSON.stringify(comments, null, 2) }, { asked: comments.length });
+    await this.launchRun(KINDS.triage, item, worktree, head, { "diff.patch": patch, "comments.json": JSON.stringify(comments, null, 2) }, { asked: comments.length, after, latest: latestOf(raw, me) });
     return true;
   }
 
@@ -638,9 +641,10 @@ export default class Prs extends View {
     if (item) openOverlay({ ...DIALOG, props: { address: item.url, under: this.overlay, ...(this.demo ? { demo: true } : {}) } });
   }
 
-  // ⇧F on a row: open a running or ready address review (or a failed fix run), else start a triage.
+  // ⇧F on a row: open a running or ready address review (or a failed fix run), else start a triage;
+  // a submitted one someone spoke after starts a new triage.
   address(item, cx) {
-    if (addressOpens(this.addressEntryOf(item?.url))) return this.openAddress(item);
+    if (addressOpens(this.addressEntryOf(item?.url), this.answersOf(item?.url), item?.heard)) return this.openAddress(item);
     this.startRun("address", item, cx);
   }
 
@@ -1032,7 +1036,7 @@ export default class Prs extends View {
     const [label, color] = REASONS[i.reasons[0]] ?? [i.reasons[0], "dim"];
     const marked = !r.archived && changedSince(i, this.since);
     const address = this.addressEntryOf(i.url);
-    const agent = address ? addressStatusOf(address, this.answersOf(i.url), Date.now()) : statusOf(this.entryOf(i.url), Date.now());
+    const agent = address ? addressStatusOf(address, this.answersOf(i.url), Date.now(), i.heard) : statusOf(this.entryOf(i.url), Date.now());
     const qa = qaStatusOf(this.qaEntryOf(i.url), Date.now());
     return h_flex().id(`row-${r.id}`).h(26).flex_none().mx(4).px(8).gap(8).items_center().rounded(7).cursor_pointer()
       .when(on, (el) => el.bg(t.selected))
@@ -1287,7 +1291,7 @@ export default class Prs extends View {
     const name = (id, text) => this.copyable(this.mono(div().flex_none().px(6).rounded(5).bg(t.raised).text_size(11).text_color(t.accent)).hover((s) => s.text_color(t.foreground)).child(text), id, text);
     const ids = commentIds(d.comments);
     const agent = statusOf(this.entryOf(i.url), Date.now());
-    const addressed = addressStatusOf(this.addressEntryOf(i.url), this.answersOf(i.url), Date.now());
+    const addressed = addressStatusOf(this.addressEntryOf(i.url), this.answersOf(i.url), Date.now(), i.heard);
     const qa = qaStatusOf(this.qaEntryOf(i.url), Date.now());
     return pane
       .child(h_flex().flex_none().gap(8).items_start()
@@ -1405,7 +1409,7 @@ export default class Prs extends View {
       : agent?.status === "failed" ? "retry review" : "agent review";
     const addressed = item && this.addressEntryOf(item.url);
     const address = !(item && canAddress(item, addressed) && (this.demo || checkoutOf(item))) ? null
-      : addressOpens(addressed) ? "open address review" : addressed?.status === "failed" ? "retry address review" : "address review";
+      : heardSince(addressed, this.answersOf(item.url), item.heard) ? "triage new comments" : addressOpens(addressed) ? "open address review" : addressed?.status === "failed" ? "retry address review" : "address review";
     const qaEntry = item && this.qaEntryOf(item.url);
     const qa = !(item && (this.demo || checkoutOf(item))) ? null : qaOpens(qaEntry) ? "open QA" : qaEntry?.status === "failed" ? "retry QA" : "run QA";
     // Most needed first: the footer drops hints from the end when they do not fit.

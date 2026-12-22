@@ -7,7 +7,7 @@ import { shared, setShared, notify, run, spaces, panes, exec, readTextFile } fro
 import { config } from "./settings.js";
 import { fill, spanOf, plural } from "./review.js";
 import { triageOf, fixOf, pushArgsOf, short, replies, DEMO_ADDRESS, DEMO_COMMENTS, DEMO_TRIAGE, DEMO_FIX, DEMO_FIX_PATCH } from "./address.js";
-import { decisionsOf, chose, canChoose, CHOICES, STARTED, bare, outlineOf, tallyOf, stageOf, discardableOf, stepsOf, startOf, plansOf, submitOf, answersFor } from "./answers.js";
+import { decisionsOf, chose, canChoose, canRerun, CHOICES, STARTED, bare, outlineOf, tallyOf, stageOf, discardableOf, stepsOf, startOf, plansOf, submitOf, answersFor } from "./answers.js";
 import { runFiles, worktreeState, upstreamOf, diffSince, resetTo, push, postComment, requestReviews, addressInput, commitsSince } from "./runs.js";
 import { itemOf } from "./review-view.js";
 import { AddressPanes, placeOf } from "./address-panes.js";
@@ -494,17 +494,17 @@ export class Address {
     if (r.kind === "pinned") {
       if (stage === "fixing") return [[`${S}F`, "stop fixes"], ["j k", "move"], ["o", "open on GitHub"]];
       if (stage === "fix-failed") return [session, discard, ["j k", "move"], rerun].filter(Boolean);
-      if (stage === "submitted") return [["o", "open on GitHub"], ["j k", "move"]];
+      if (stage === "submitted") return [["o", "open on GitHub"], ["j k", "move"], rerun];
       if (stage === "checking") return [["⏎", this.mine.submitted?.failed ? "retry" : "push and post"], ["r", "re-request on/off"], ["j k", "move"], session, discard].filter(Boolean);
       if (this.submitting()) return [["⏎", "post"], ["r", "re-request on/off"], ["j k", "move"], rerun];
       return [["⏎", "run fixes"], ["j k", "move"], rerun];
     }
     const next = [`${S}S`, this.submitting() ? "submit" : "run fixes"];
-    if (r.kind === "overview") return [["j k", "move"], session, stage !== "submitted" && next, stage === "checking" ? discard : stage === "deciding" && rerun].filter(Boolean);
+    if (r.kind === "overview") return [["j k", "move"], session, stage !== "submitted" && next, stage === "checking" ? discard : canRerun(stage) && rerun].filter(Boolean);
     const can = this.allowed(r);
     return [can.includes("choose") && ["1 2 3", "choose"], can.includes("reply") && ["e", "edit reply"], can.includes("plan") && ["p", "edit plan"],
       can.includes("keep") && ["a", "keep mine"], can.includes("proposed") && ["u", "use proposal"], r.decision.comment.kind === "thread" && ["⏎", "editor"],
-      ["j k", "move"], session, stage !== "submitted" && next, stage === "checking" || stage === "fix-failed" ? discard : stage === "deciding" && rerun].filter(Boolean);
+      ["j k", "move"], session, stage !== "submitted" && next, stage === "checking" || stage === "fix-failed" ? discard : canRerun(stage) && rerun].filter(Boolean);
   }
 
   footerText() {
