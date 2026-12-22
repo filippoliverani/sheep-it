@@ -117,7 +117,8 @@ test("the repo is dim before the title, a changed title is bold, and a number ta
   assert.ok(raw("https://example.com/pr/2").includes(" #2     \x1b[2mshop ·\x1b[22m \x1b[1mPushed after my review"), JSON.stringify(raw("https://example.com/pr/2")));
 });
 
-test("no row runs past a narrow list's edge: the author goes first, then the age, and the reason stays", () => {
+test("no row runs past a narrow list's edge: the author goes first, then the age, and the reason stays", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-16T10:00:00Z") });
   const at = (width) => listRows(DEMO, DEMO_ARCHIVED, 0, "", true, width).filter(([kind]) => kind === "item").map((row) => plain(row.at(-1)));
 
   for (const width of [32, 28]) assert.deepEqual(at(width).map((row) => row.length), at(width).map(() => width), `at ${width}`);
