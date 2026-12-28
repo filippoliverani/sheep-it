@@ -75,8 +75,8 @@ const words = (text, width, colour = (t) => t) => flow(text.split(" "), width, "
 
 export function header(data, chipsLine, keys, width = 72, note = null) {
   const shown = [...(note ? words(note, width, fg("yellow")) : []), ...flow(keys, width).map(dim)];
-  if (!data) return [bold("Work"), dim("Loading…"), ...shown].join("\n");
-  const lines = [[bold("Work"), data.reading ? dim("reading projects…") : "", data.at ? dim(`looked ${age(data.at)}`) : ""].filter(Boolean).join("  ")];
+  if (!data) return [bold("Work Switcher"), dim("Loading…"), ...shown].join("\n");
+  const lines = [[bold("Work Switcher"), data.reading ? dim("reading projects…") : "", data.at ? dim(`looked ${age(data.at)}`) : ""].filter(Boolean).join("  ")];
   if (chipsLine) lines.push(chipsLine);
   const problems = problemsOf(data.errors ?? [], "ctrl-r", SOURCES);
   for (const p of problems) {

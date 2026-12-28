@@ -142,9 +142,9 @@ export default class Work extends View {
       this.wanted = landed.id;
       this.revealed = false;
     } else if (this.alone) {
-      notify({ title: "Nothing in Work for this space", level: "info" });
+      notify({ title: "Nothing in Work Switcher for this space", level: "info" });
       this.done();
-    } else this.note = "Nothing in Work for this space";
+    } else this.note = "Nothing in Work Switcher for this space";
   }
 
   only() {
@@ -187,7 +187,7 @@ export default class Work extends View {
     this.loadingSince = started;
     cx.notify();
     cx.spawn(async (cx) => {
-      try { await this.store(again, () => cx.notify()); } catch (e) { notify({ title: "Work: refresh failed", body: String(e?.message ?? e), level: "error" }); }
+      try { await this.store(again, () => cx.notify()); } catch (e) { notify({ title: "Work Switcher: refresh failed", body: String(e?.message ?? e), level: "error" }); }
       if (this.loadingSince === started) this.loading = false;
       cx.notify();
     });
@@ -286,7 +286,7 @@ export default class Work extends View {
 
   start(ticket, repo = this.homes(ticket.key)[0]) {
     if (this.demo) return;
-    if (!repo) return notify({ title: "Work: no repo", body: `config.js lists no ${this.data()?.repos.length ? `checkout of ${ticket.project}` : "local checkout"}.`, level: "error" });
+    if (!repo) return notify({ title: "Work Switcher: no repo", body: `config.js lists no ${this.data()?.repos.length ? `checkout of ${ticket.project}` : "local checkout"}.`, level: "error" });
     setShared("work.repos", { ...shared("work.repos"), [ticket.project]: repo.path });
     this.done();
     const task = (trackerOf(ticket)?.startTask ?? config.startTask).replaceAll("{key}", ticket.key);
@@ -445,7 +445,7 @@ export default class Work extends View {
 
   detail(row, t) {
     const pane = v_flex().flex_1().min_w(0).h_full().p(14).gap(10).when(!this.alone, (el) => el.border_l(1).border_color(t.border));
-    if (!row && this.alone) return pane.child(div().text_color(t.dim).child(this.at ? "Looking for this space’s ticket…" : "This row left Work."));
+    if (!row && this.alone) return pane.child(div().text_color(t.dim).child(this.at ? "Looking for this space’s ticket…" : "This row left Work Switcher."));
     if (!row) return pane;
     const d = this.demo && row.kind === "ticket" ? DEMO_DETAIL : this.details[row.id] ?? {};
     const p = row.pr;
@@ -472,7 +472,7 @@ export default class Work extends View {
       .child(h_flex().flex_none().flex_wrap().gap(6)
         .child(this.button("act-go", verb, t, (cx) => this.go(row, cx), true, `go ${row.id}`))
         .when(row.kind === "ticket" && homes.length <= 1 && !starts(verb) && !(own && verb === web), (el) => el.child(this.button("act-new", "New session", t, () => this.start(row.ticket))))
-        .when(Boolean(p) && this.hasPrs(), (el) => el.child(this.button("act-read", "Read in Pull requests", t, () => this.read(row))))
+        .when(Boolean(p) && this.hasPrs(), (el) => el.child(this.button("act-read", "Read in PR Inbox", t, () => this.read(row))))
         .when(Boolean(link) && !(own && verb === web), (el) => el.child(this.button("act-web", web, t, (cx) => cx.open_url(link)))))
       .when(homes.length > 1 && !armed, (el) => el.child(h_flex().flex_none().flex_wrap().gap(6).items_center()
         .child(div().text_size(11.5).text_color(t.dim).child("New session in"))
@@ -514,7 +514,7 @@ export default class Work extends View {
 
   unset(t) {
     return v_flex().flex_1().min_h(0).p(14).gap(6).text_size(12.5)
-      .child(div().text_color(t.foreground).child(`Work needs a config.js: copy config.example.js to config.js in ${appHome()}/mods/work, then edit it.`))
+      .child(div().text_color(t.foreground).child(`Work Switcher needs a config.js: copy config.example.js to config.js in ${appHome()}/mods/work, then edit it.`))
       .child(div().text_size(11).text_color(t.dim).child(this.missing));
   }
 
@@ -593,7 +593,7 @@ export default class Work extends View {
       return v_flex().id("work").size_full().min_h(0).bg(t.chrome).text_size(12.8)
         .child(h_flex().h(34).flex_none().pl(14).pr(8).gap(8).items_center().border_b(1).border_color(t.border)
           .child(image("mods/work/sheep.png").size(18).flex_none())
-          .child(div().flex_1().text_size(11.5).text_color(t.dim).child("Work"))
+          .child(div().flex_1().text_size(11.5).text_color(t.dim).child("Work Switcher"))
           .child(this.status(t))
           .child(div().id("work-refresh").px(6).h(24).flex().items_center().rounded(5).text_size(11).text_color(t.dim).cursor_pointer()
             .hover((s) => s.bg(t.hover).text_color(t.foreground)).on_click((_e, cx) => this.refresh(cx, { now: true, again: true })).child("Refresh"))
@@ -671,7 +671,7 @@ export default class Work extends View {
       })
       .when(!this.alone, (el) => el.child(h_flex().flex_none().px(14).py(10).gap(12).items_center().border_b(1).border_color(t.border)
         .child(image("mods/work/sheep.png").size(28).flex_none())
-        .child(div().flex_none().text_size(TITLE).font_semibold().text_color(t.foreground).child("Work"))
+        .child(div().flex_none().text_size(TITLE).font_semibold().text_color(t.foreground).child("Work Switcher"))
         .child(h_flex().h(36).flex_1().min_w(0).px(10).gap(8).items_center().rounded(9).border_1().border_color(t.accent).bg(t.background)
           .child(svg("mods/work/search.svg").size(15).flex_none().text_color(t.dim))
           .child(Input.new(this.input).flex_1().h_full().text_size(12.8).text_color(t.foreground)))

@@ -438,10 +438,10 @@ export default class Prs extends View {
       const told = loud?.kind ?? null;
       setShared("prs.data", { ...next, items, seen, unread, told });
       for (const a of alerts) notify({ ...TOASTS[a.kind](a.item), action: { name: `prs.show-${tokenOf(a.item.url)}` } });
-      if (this.badge && loud && before?.told !== told) notify({ title: `Pull requests: ${loud.text}`, body: "Alerts are paused. Click to see what to do.", level: "error", action: { name: "prs.show" } });
+      if (this.badge && loud && before?.told !== told) notify({ title: `PR Inbox: ${loud.text}`, body: "Alerts are paused. Click to see what to do.", level: "error", action: { name: "prs.show" } });
       this.dock();
     } catch (e) {
-      notify({ title: "Pull requests: refresh failed", body: String(e?.message ?? e), level: "error" });
+      notify({ title: "PR Inbox: refresh failed", body: String(e?.message ?? e), level: "error" });
     }
   }
 
@@ -1461,7 +1461,7 @@ export default class Prs extends View {
 
   unset(t) {
     return v_flex().flex_1().min_h(0).p(14).gap(6).text_size(12.5)
-      .child(div().text_color(t.foreground).child(`Pull requests needs a config.js: copy config.example.js to config.js in ${appHome()}/mods/prs, then edit it.`))
+      .child(div().text_color(t.foreground).child(`PR Inbox needs a config.js: copy config.example.js to config.js in ${appHome()}/mods/prs, then edit it.`))
       .child(div().text_size(11).text_color(t.dim).child(this.missing));
   }
 
@@ -1478,7 +1478,7 @@ export default class Prs extends View {
       .when(this.loading, (el) => el.child(svg("mods/prs/spinner.svg").size(11).flex_none().text_color(t.working).spin(900)))
       .when(!this.missing && changed > 0, (el) => el.child(div().size(6).flex_none().rounded_full().bg(t.accent)))
       .when(!this.missing && said.some((p) => !p.quiet), (el) => el.child(div().flex_none().text_color(t.ansi1).child("!")))
-      .child(this.missing ? "Pull requests: no config.js" : `${n} need me · ${open.length - n} waiting`);
+      .child(this.missing ? "PR Inbox: no config.js" : `${n} need me · ${open.length - n} waiting`);
   }
 
   render(cx) {
@@ -1512,7 +1512,7 @@ export default class Prs extends View {
       .on_key_down((e, cx) => this.key(e, cx, move))
       .when(!this.alone, (el) => el.child(h_flex().flex_none().px(14).py(10).gap(12).items_center().border_b(1).border_color(t.border)
         .child(image("mods/prs/sheep.png").size(28).flex_none())
-        .child(div().flex_none().text_size(TITLE).font_semibold().text_color(t.foreground).child("Pull requests"))
+        .child(div().flex_none().text_size(TITLE).font_semibold().text_color(t.foreground).child("PR Inbox"))
         .child(h_flex().h(36).flex_1().min_w(0).px(10).gap(8).items_center().rounded(9).border_1().border_color(this.filtering ? t.accent : t.border).bg(t.background)
           .child(svg("mods/prs/search.svg").size(15).flex_none().text_color(t.dim))
           .child(Input.new(this.input).flex_1().h_full().text_size(12.8).text_color(t.foreground)))

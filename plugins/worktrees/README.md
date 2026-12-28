@@ -32,6 +32,8 @@ command = "sheep-it.worktrees.new"
 description = "new worktree via worktrunk"
 ```
 
+`prefix+shift+g` is also Herdr's own default `new_worktree` key: change one of the two.
+
 ## worktrunk hooks (optional)
 
 With these in `~/.config/worktrunk/config.toml`, a worktree switched to or removed from a terminal (not only from the popup) opens or closes its Herdr workspace. `herdr worktree open` focuses the workspace when one is already open, so the popup and the hook do not make two. The remove hook needs `jq`.

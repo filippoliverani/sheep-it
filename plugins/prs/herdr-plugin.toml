@@ -1,5 +1,5 @@
 id = "sheep-it.prs"
-name = "Pull requests"
+name = "PR Inbox"
 version = "0.1.0"
 min_herdr_version = "0.9.5"
 description = "The open GitHub pull requests that are yours or ask something of you, with alerts and sidebar tokens"
@@ -11,13 +11,13 @@ command = ["sh", "../lib/tick.sh", "--force", "0", "look.mjs"]
 
 [[actions]]
 id = "open"
-title = "Pull requests"
+title = "PR Inbox"
 contexts = ["workspace"]
 command = ["sh", "../lib/node.sh", "cli.mjs", "--open"]
 
 [[actions]]
 id = "here"
-title = "Pull requests: the pull request of this workspace"
+title = "PR Inbox: the pull request of this workspace"
 contexts = ["workspace"]
 command = ["sh", "../lib/node.sh", "cli.mjs", "--open-here"]
 
@@ -51,7 +51,7 @@ command = ["sh", "../lib/tick.sh", "300", "look.mjs"]
 
 [[panes]]
 id = "review"
-title = "Pull requests"
+title = "PR Inbox"
 placement = "popup"
 width = "92%"
 height = "85%"

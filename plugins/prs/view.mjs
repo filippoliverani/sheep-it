@@ -391,7 +391,7 @@ async function go(item) {
 export async function view({ file, missing, error }) {
   if (missing || error) {
     const where = file ? file.replace(/\/config\.js$/, "") : "the plugin config dir (herdr plugin config-dir sheep-it.prs)";
-    return waitForEnter(`Pull requests needs a config.js: copy config.example.js to config.js in ${where}, then edit it.${error ? `\n${error}` : ""}`);
+    return waitForEnter(`PR Inbox needs a config.js: copy config.example.js to config.js in ${where}, then edit it.${error ? `\n${error}` : ""}`);
   }
   const since = (await state.read("opened")) ?? 0;
   await state.write("opened", Date.now());

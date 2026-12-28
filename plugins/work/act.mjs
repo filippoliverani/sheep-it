@@ -1,7 +1,7 @@
 import { config } from "../../work/mods/work/settings.js";
 import { keyIn, slugOf, treeOn, trackerOf, projectOf, repoFor, landingAt } from "../../work/mods/work/data.js";
 
-export const NOTHING_HERE = "Nothing in Work for this workspace";
+export const NOTHING_HERE = "Nothing in Work Switcher for this workspace";
 
 export function landOn(rows, at, final) {
   const landed = landingAt(rows, at, final);

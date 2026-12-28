@@ -102,11 +102,11 @@ const words = (text, width, paint = (t) => t) => flow(text.split(" "), width, " 
 
 export function header(data, archived, since, note = null, width = 72, shown = KEYS) {
   const keys = flow(shown, width).map(dim);
-  if (!data) return [bold("Pull requests"), dim("Loading…"), ...keys].join("\n");
+  if (!data) return [bold("PR Inbox"), dim("Loading…"), ...keys].join("\n");
   const { open, archived: hidden } = apart(data.items ?? [], archived ?? {});
   const needs = open.filter((i) => i.group === "needs").length;
   const changed = open.filter((i) => changedSince(i, since)).length;
-  const counts = [bold("Pull requests"), `${needs} need me`, `${open.length - needs} waiting`, changed > 0 && fg(ACCENT)(`${changed} changed`), hidden.length > 0 && `${hidden.length} archived`, data.at && dim(`looked ${age(data.at)}`)];
+  const counts = [bold("PR Inbox"), `${needs} need me`, `${open.length - needs} waiting`, changed > 0 && fg(ACCENT)(`${changed} changed`), hidden.length > 0 && `${hidden.length} archived`, data.at && dim(`looked ${age(data.at)}`)];
   const lines = flow(counts.filter(Boolean), width);
   const problems = problemsOf(data.errors ?? [], "r", SOURCES);
   for (const p of problems) {

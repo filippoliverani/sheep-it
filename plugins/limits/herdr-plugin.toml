@@ -1,5 +1,5 @@
 id = "sheep-it.limits"
-name = "Agent limits"
+name = "Agent Limits"
 version = "0.1.0"
 min_herdr_version = "0.9.5"
 description = "Plan limits of Claude Code and the other agents you list: usage, reset times and usage credits"
@@ -7,13 +7,13 @@ platforms = ["macos", "linux"]
 
 [[actions]]
 id = "show"
-title = "Agent limits"
+title = "Agent Limits"
 contexts = ["workspace"]
 command = ["sh", "../lib/node.sh", "show.mjs", "--open"]
 
 [[panes]]
 id = "show"
-title = "Agent limits"
+title = "Agent Limits"
 placement = "popup"
 width = "60%"
 height = 20

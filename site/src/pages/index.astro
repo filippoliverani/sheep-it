@@ -7,10 +7,10 @@ import "../styles/site.css";
 import fredoka from "../fonts/fredoka-latin-wght-normal.woff2?url";
 import atkinson from "../fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2?url";
 import logo from "../../../logo.png";
-import workShot from "../../../work/preview.png";
-import prsShot from "../../../prs/preview.png";
-import worktreesShot from "../../../worktrees/preview.png";
-import limitsShot from "../../../limits/preview.png";
+import workShot from "../../../work/screenshot.png";
+import prsShot from "../../../prs/screenshot.png";
+import worktreesShot from "../../../worktrees/screenshot.png";
+import limitsShot from "../../../limits/screenshot.png";
 
 const icon = await getImage({ src: logo, width: 64, height: 64, format: "png" });
 const card = await getImage({ src: workShot, width: 1200, height: 630, fit: "cover", position: "top", format: "png" });
@@ -37,7 +37,7 @@ const siteData = { "@context": "https://schema.org", "@type": "WebSite", name: "
     <meta property="og:image" content={cardUrl} />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="The Work dialog: tickets grouped by project, each with its pull request and worktree." />
+    <meta property="og:image:alt" content="The Work Switcher dialog: tickets grouped by project, each with its pull request and worktree." />
     <meta name="twitter:card" content="summary_large_image" />
     <script is:inline type="application/ld+json" set:html={JSON.stringify(siteData)} />
     <link rel="icon" type="image/png" href={icon.src} />
@@ -55,7 +55,7 @@ const siteData = { "@context": "https://schema.org", "@type": "WebSite", name: "
               <p>Ask your agent in Herdr:</p>
               <pre tabindex="0"><code>{packages.work}</code></pre>
             </div>
-            <p class="after">Start with Work, or pick any of the four below. Each one works alone.</p>
+            <p class="after">Start with Work Switcher, or pick any of the four below. Each one works alone.</p>
             <p><a href={github}>Source on GitHub</a></p>
           </div>
           <div class="hero-sheep">
@@ -71,34 +71,34 @@ const siteData = { "@context": "https://schema.org", "@type": "WebSite", name: "
         <div class="wrap">
           <h2>One loop, three keys and a sidebar</h2>
           <ol class="loop">
-            <li><strong><kbd>⌘</kbd><kbd>K</kbd> Work.</strong> Your tickets, their pull requests and worktrees in one list. Enter on a ticket nobody started opens a new space on the repo with an agent already on it.</li>
-            <li><strong><kbd>⇧</kbd><kbd>⌘</kbd><kbd>G</kbd> Pull requests.</strong> What needs you, split from what waits on others. An agent reviews a pull request in the background, and you keep, edit or drop its comments before anything is posted.</li>
+            <li><strong><kbd>⌘</kbd><kbd>K</kbd> Work Switcher.</strong> Your tickets, their pull requests and worktrees in one list. Enter on a ticket nobody started opens a new space on the repo with an agent already on it.</li>
+            <li><strong><kbd>⇧</kbd><kbd>⌘</kbd><kbd>G</kbd> PR Inbox.</strong> What needs you, split from what waits on others. An agent reviews a pull request in the background, and you keep, edit or drop its comments before anything is posted.</li>
             <li><strong>The sidebar.</strong> Every worktree under its repo, with its branch state, pull request and ticket. New ones go through worktrunk, so your hooks run.</li>
-            <li><strong><kbd>⌘</kbd><kbd>U</kbd> Limits.</strong> How much of your agents' plan is left, before you start the next one.</li>
+            <li><strong><kbd>⌘</kbd><kbd>U</kbd> Agent Limits.</strong> How much of your agents' plan is left and when it runs out, before you start the next one.</li>
           </ol>
         </div>
       </section>
 
-      <Package name="Work" keys="⌘K" title="Everything you're working on, in one list" image={workShot} alt="The Work dialog: tickets grouped by project, each with its pull request and worktree." install={packages.work} flip>
+      <Package name="Work Switcher" keys="⌘K" title="Everything you're working on, in one list" image={workShot} alt="The Work Switcher dialog: tickets grouped by project, each with its pull request and worktree." install={packages.work} flip>
         Each ticket sits beside its pull request, its worktree and the space open on it. Type to filter, Enter to go there. A ticket nobody started opens a new space with an agent already on it.
       </Package>
 
-      <Package name="Pull requests" keys="⇧⌘G" title="Review threads, CI and agents, without the browser tab" image={prsShot} alt="The Pull requests dialog: a list of pull requests that need me, and the selected one's checks, agent review and a diff thread." install={packages.prs}>
+      <Package name="PR Inbox" keys="⇧⌘G" title="Review threads, CI and agents, without the browser tab" image={prsShot} alt="The PR Inbox dialog: a list of pull requests that need me, and the selected one's checks, agent review and a diff thread." install={packages.prs}>
         Open pull requests split into "Needs me" and "Waiting on others". Read checks, reviews and threads on the right; reply, resolve, approve and merge from the keyboard. <kbd>f</kbd> opens a failed check's log. <kbd>⇧</kbd><kbd>R</kbd> has an agent review a pull request. On your own pull request, <kbd>⇧</kbd><kbd>F</kbd> has an agent check what your reviewers asked. You pick the comments worth fixing, another agent fixes them test-first, and one Submit pushes and replies. <kbd>⇧</kbd><kbd>Q</kbd> has an agent walk the QA steps in the worktree, and the steps you pick go into your review. A copy in the status row counts what needs you and posts a toast when something new does.
       </Package>
 
-      <Package name="Worktrees" title="Worktrees as spaces, made by worktrunk" image={worktreesShot} alt="The worktree sidebar: worktrees listed under their repo, each with its branch and pull request." install={packages.worktrees} flip narrow>
-        The sidebar lists every worktree under its repo, whoever made it. Each row shows its branch state, its pull request and its ticket, and says when a Pull requests agent is working there. New worktrees come from a dialog or the menu. Worktrees go through worktrunk, so its hooks run and checkouts land where it puts them.
+      <Package name="Worktree Sidebar" title="Worktrees as spaces, made by worktrunk" image={worktreesShot} alt="The worktree sidebar: worktrees listed under their repo, each with its branch and pull request." install={packages.worktrees} flip narrow>
+        The sidebar lists every worktree under its repo, whoever made it. Each row shows its branch state, its pull request and its ticket, and says when a PR Inbox agent is working there. New worktrees come from a dialog or the menu and go through worktrunk, so its hooks run and checkouts land where it puts them. <kbd>⌘</kbd><kbd>⌥</kbd><kbd>R</kbd> reviews a worktree's changes before there is a pull request, in tuicr or the tool you set, and sends your notes to its agent.
       </Package>
 
-      <Package name="Limits" keys="⌘U" title="Know what's left before you start an agent" image={limitsShot} alt="The Limits dialog: Claude's session and weekly limits as bars, each with a tick at the even pace." install={packages.limits}>
-        Claude Code's plan limits on one key. The 5-hour session and the week each get a bar, a reset time and a tick for where steady use would be by now. List Codex, Copilot, Antigravity or Grok too and each gets a tab. A status-row copy shows the limit nearest its cap all the time.
+      <Package name="Agent Limits" keys="⌘U" title="Know what's left before you start an agent" image={limitsShot} alt="The Agent Limits dialog: Claude's session and weekly limits as bars, each with a tick at the even pace and the time it runs out." install={packages.limits}>
+        Claude Code's plan limits on one key. The 5-hour session and the week each get a bar, a reset time and a tick for where steady use would be by now. A limit you are using faster than that also says when it runs out. List Codex, Copilot, Antigravity or Grok too and each gets a tab. A copy in the status row shows the limit nearest its cap.
       </Package>
 
       <section>
         <div class="wrap">
           <h2>Live in the terminal instead?</h2>
-          <p class="lede">The same lists run as plugins for Herdr the terminal multiplexer, on the mods' own code, in popups. The agent runs stay in the desktop app. Alerts arrive as Herdr toasts, and the sidebar gets your ticket, pull request and CI state.</p>
+          <p class="lede">The same lists run as plugins for Herdr the terminal multiplexer, on the mods' own code, in popups. The agent runs and GitHub issues are for the desktop app only. Alerts arrive as Herdr toasts, and the sidebar gets your ticket, pull request and CI state.</p>
           <pre class="terminal" tabindex="0"><code>{Object.values(plugins).join("\n")}</code></pre>
         </div>
       </section>
@@ -118,7 +118,7 @@ const siteData = { "@context": "https://schema.org", "@type": "WebSite", name: "
             <ul>
               {requirements.map((item) => <li set:html={html(item.join(": "))} />)}
             </ul>
-            <p>What you send from Sheep-it is real. Replies and merges land on GitHub, and a moved ticket moves in your tracker. Merging, moving a ticket, pushing an agent's fixes and running QA each ask for a second key first. Built and used on macOS; Linux is untested.</p>
+            <p>What you send from Sheep-it is real. Replies and merges land on GitHub, and a moved ticket moves in your tracker. Merging, moving a ticket, pushing an agent's fixes and running QA each ask for a second key first. Agent Limits reads Claude Code's sign-in token and sends it to <code>api.anthropic.com</code> only. Built and used on macOS; Linux is untested. The README has <a href={`${github}#configure`}>a <code>config.js</code> to copy</a> for <code>work</code> and <code>prs</code>.</p>
           </div>
         </div>
       </section>

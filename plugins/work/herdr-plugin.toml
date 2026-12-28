@@ -1,5 +1,5 @@
 id = "sheep-it.work"
-name = "Work"
+name = "Work Switcher"
 version = "0.1.0"
 min_herdr_version = "0.9.5"
 description = "Your tickets, pull requests and worktrees in one list, a ticket token on the sidebar, and a picker to go to, start or move each one"
@@ -11,19 +11,19 @@ command = ["sh", "../lib/tick.sh", "--force", "0", "look.mjs"]
 
 [[actions]]
 id = "pick"
-title = "Work"
+title = "Work Switcher"
 contexts = ["workspace"]
 command = ["sh", "../lib/node.sh", "cli.mjs", "--open"]
 
 [[actions]]
 id = "panel"
-title = "Work side panel"
+title = "Work Switcher side panel"
 contexts = ["workspace"]
 command = ["sh", "../lib/node.sh", "cli.mjs", "--open-panel"]
 
 [[actions]]
 id = "here"
-title = "Work: the ticket of this workspace"
+title = "Work Switcher: the ticket of this workspace"
 contexts = ["workspace"]
 command = ["sh", "../lib/node.sh", "cli.mjs", "--open-here"]
 
@@ -37,7 +37,7 @@ command = ["sh", "../lib/tick.sh", "--force", "0", "look.mjs"]
 # leaves the pull request in its state dir, invokes this and exits.
 [[actions]]
 id = "handoff"
-title = "Open the pull request picked in Work in Pull requests"
+title = "Open the pull request picked in Work Switcher in PR Inbox"
 contexts = ["workspace"]
 command = ["sh", "../lib/node.sh", "cli.mjs", "--handoff"]
 
@@ -65,7 +65,7 @@ command = ["sh", "../lib/tick.sh", "120", "look.mjs"]
 
 [[panes]]
 id = "pick"
-title = "Work"
+title = "Work Switcher"
 placement = "popup"
 width = "92%"
 height = "85%"
@@ -73,6 +73,6 @@ command = ["sh", "../lib/node.sh", "cli.mjs"]
 
 [[panes]]
 id = "panel"
-title = "Work"
+title = "Work Switcher"
 placement = "split"
 command = ["sh", "../lib/node.sh", "cli.mjs", "--panel"]

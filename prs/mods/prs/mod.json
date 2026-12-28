@@ -1,8 +1,8 @@
 {
   "place": "none",
-  "title": "Pull requests",
+  "title": "PR Inbox",
   "overlay": { "kind": "dialog", "width": 0.92, "height": 0.85 },
   "palette": [
-    { "title": "Pull requests: needs me and waiting on others", "command": "mod.open", "args": { "name": "prs" }, "words": "github pr review merge ci attention" }
+    { "title": "PR Inbox: needs me and waiting on others", "command": "mod.open", "args": { "name": "prs" }, "words": "github pr review merge ci attention" }
   ]
 }

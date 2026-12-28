@@ -1,8 +1,8 @@
-# Agent limits
+# Agent Limits
 
-A small dialog that shows how much of your agents' plan limits is used, Claude Code's alone unless you list others: each limit (the 5-hour session, the week across all models, the week for one model) with a bar, its percentage and when it resets, the share line under a per-model limit, and whether usage credits are on. It is what `/usage` in Claude Code shows, one key away, without starting an agent. Part of sheep-it, with Work, Pull requests and Worktrees.
+How much of your coding agents' plan limits is used, and when each would run out at this rate. Claude Code by default; Codex, GitHub Copilot, Antigravity and Grok when you list them. Each limit has a bar and its reset time, starting with Claude's 5-hour session and weekly limits, and a line says when it runs out if that comes before the reset. It is what `/usage` in Claude Code shows, one key away, without starting an agent. Part of sheep-it, with Work Switcher, PR Inbox and Worktree Sidebar.
 
-![Agent limits](preview.png)
+![Agent Limits](preview.png)
 
 ## What you see
 
@@ -54,7 +54,7 @@ All colours are the theme's.
 
 ## Built from
 
-- One mod, `mods/limits/`. `mod.json`: `"place": "none"`, `"title": "Agent limits"`, a dialog overlay 460 by 440, one palette entry "Agent limits: session and weekly usage" running `mod.open {name: "limits"}`, its search `words` naming each agent.
+- One mod, `mods/limits/`. `mod.json`: `"place": "none"`, `"title": "Agent Limits"`, a dialog overlay 460 by 440, one palette entry "Agent Limits: session and weekly usage" running `mod.open {name: "limits"}`, its search `words` naming each agent.
 - `usage.js`: imports only `sources.js`, with its `node --test` test beside it. Claude's `look` below lives in `sources.js` as `SOURCES.claude.look`.
   - `look(prev, { run, get, timeout, now })` (in `sources.js`) resolves to the next entry of `limits.data` and never rejects. `run` has the shape of `herdr`'s `exec`, `get` of `fetch`.
     - The token: `security find-generic-password -s "Claude Code-credentials" -w`, else `sh -c 'cat "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/.credentials.json"'`, each allowed 10 seconds, then `.claudeAiOauth.accessToken` of the JSON.
@@ -81,7 +81,7 @@ All colours are the theme's.
   - Each CLI is allowed 20 seconds.
   - Their CLIs read their own sign-in.
   - Each row carries `window`, its length in ms or `null`: 5 hours for Claude's session and 7 days for its weekly limits, Codex's `windowDurationMins`, 7 days for an `agy` bucket whose `window` is `weekly` and a `grok` period of `weekly`, none for Copilot.
-  - Shapes and failures: `memory/context/agent-cli-facts.md` (2026-12-16).
+  - The shape each CLI printed on 2026-12-16, and its failures, are the fixtures in `sources.test.js`.
   - `labelOf(name)` is the name its tab shows, `noneOf(name)` the answer for a name with no source; the labels are a copy of `prs`'s preset names (a mod cannot import another's files).
 - `settings.js`: `config.agents` (default `["claude"]`) and `config.refreshMs` (default 600000; under 60000 is refused with the reason), `configure()` loading `config.js` with a dynamic `import()` in `init`; a missing file is the defaults.
 - `main.js`: the view. Props `{ pill: true }` draw the status-row copy, with `demo` too. Props `{ demo: "<kind>" }` draws that demo and calls nothing; `herdr-app check` draws `stale`. It maps the view's strings to elements and holds no rule of its own.

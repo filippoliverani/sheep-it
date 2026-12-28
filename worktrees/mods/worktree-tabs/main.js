@@ -46,7 +46,7 @@ export default class Tabs extends View {
     if (command !== "ticket" && command !== "pr") return;
     const w = spaces().find((s) => s.active);
     if (!w) return;
-    const [mod, name] = command === "ticket" ? ["work", "Work"] : ["prs", "Pull requests"];
+    const [mod, name] = command === "ticket" ? ["work", "Work Switcher"] : ["prs", "PR Inbox"];
     if (w.machine) return notify({ title: `${name} looks at this computer's worktrees only`, level: "info" });
     if (!shared(`${mod}.data`)) return notify({ title: `${name} has nothing yet`, body: `Open ${name} once, then try again.`, level: "info" });
     const tabs = new Set((w.tabs ?? []).map((c) => c.id));

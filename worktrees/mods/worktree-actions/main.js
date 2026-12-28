@@ -25,8 +25,8 @@ const DIALOG = { kind: "dialog", width: 0.6, height: 0.85 };
 
 function showItems(p) {
   return [
-    ...(!p.machine && shared("work.data") ? [["Show in Work", "search", () => openOverlay({ mod: "work", ...DIALOG, props: { at: { path: p.path, space: p.space ?? null }, alone: true } })]] : []),
-    ...(p.pr && shared("prs.data") ? [["Read in Pull requests", "git-branch", () => openOverlay({ mod: "prs", ...DIALOG, props: { select: p.pr, alone: true } })]] : []),
+    ...(!p.machine && shared("work.data") ? [["Show in Work Switcher", "search", () => openOverlay({ mod: "work", ...DIALOG, props: { at: { path: p.path, space: p.space ?? null }, alone: true } })]] : []),
+    ...(p.pr && shared("prs.data") ? [["Read in PR Inbox", "git-branch", () => openOverlay({ mod: "prs", ...DIALOG, props: { select: p.pr, alone: true } })]] : []),
   ];
 }
 

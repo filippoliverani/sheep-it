@@ -88,6 +88,6 @@ test("landOn waits for the look when nothing is at the place, then says so", () 
   const nowhere = { path: "/nowhere", space: "w9" };
 
   assert.deepEqual(landOn(rows, nowhere, false), {});
-  assert.deepEqual(landOn(rows, nowhere, true), { at: null, note: "Nothing in Work for this workspace" });
+  assert.deepEqual(landOn(rows, nowhere, true), { at: null, note: "Nothing in Work Switcher for this workspace" });
   assert.deepEqual(landOn(rows, null, true), {});
 });

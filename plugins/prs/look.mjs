@@ -87,7 +87,7 @@ export async function look({ store, session, load, trees = async () => new Map()
     for (const a of alerts) if (!(await notify(...TOASTS[a.kind](a.item)))) unshown.push(a.key);
     const wrote = { ...next, items, seen: seen && seen.filter((key) => !unshown.includes(key)), unread, told };
     await store.write("data", wrote);
-    if (loud && before?.told !== told) await notify(`Pull requests: ${loud.text}`, "Alerts are paused. Open Pull requests to see what to do.", "request");
+    if (loud && before?.told !== told) await notify(`PR Inbox: ${loud.text}`, "Alerts are paused. Open PR Inbox to see what to do.", "request");
     if (!failed) await report(session, items, await trees(items));
     return wrote;
   });

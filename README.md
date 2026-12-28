@@ -12,14 +12,14 @@ The same tools also run as plugins for Herdr the terminal multiplexer.
 
 | Package | Opens with | What it does |
 |---|---|---|
-| [`work/`](work/RECIPE.md) | `⌘K` | Lists your tickets with their pull requests, worktrees and spaces. Enter goes to a row's space, or opens one. On a ticket nobody started, it opens a space on the repo with an agent working on the ticket. |
-| [`prs/`](prs/RECIPE.md) | `⇧⌘G` | Splits open pull requests into "Needs me" and "Waiting on others". Read review threads and a failed check's log, then reply, quote reply, resolve, approve, merge or archive. Agents can review a pull request, answer your reviewers or walk the QA steps ([how](#agent-runs-in-prs)). A status-row copy keeps count and posts alerts. |
-| [`worktrees/`](worktrees/RECIPE.md) | the sidebar, `⌘⌥K`, `⌘⌥G`, `⌘⌥R` | Lists worktrees under their repo in the sidebar, with a menu and a New worktree dialog that makes them with [worktrunk](https://worktrunk.dev). `⌘⌥K` and `⌘⌥G` open the ticket and the pull request of the space you are in, in `work` and `prs`. `⌘⌥R` reviews its changes before there is a pull request, in [tuicr](https://tuicr.dev) or the tool you set, and sends your notes to its agent. |
-| [`limits/`](limits/RECIPE.md) | `⌘U` | Shows the plan limits of Claude Code, and of the other agents you list: each limit's percentage, its reset time, where steady use would be by now and when it would run out at this rate, plus whether usage credits are on. A status-row copy shows each agent's limit nearest its cap. |
+| [Work Switcher](work/RECIPE.md), `work/` | `⌘K` | Lists your tickets with their pull requests, worktrees and spaces. Enter goes to a row's space, or opens one. On a ticket nobody started, it opens a space on the repo with an agent working on the ticket. |
+| [PR Inbox](prs/RECIPE.md), `prs/` | `⇧⌘G` | Splits open pull requests into "Needs me" and "Waiting on others". Read review threads and a failed check's log, then reply, quote reply, resolve, approve, merge or archive. Agents can review a pull request, answer your reviewers or walk the QA steps ([how](#agent-runs-in-prs)). A status-row copy keeps count and posts alerts. |
+| [Worktree Sidebar](worktrees/RECIPE.md), `worktrees/` | the sidebar, `⌘⌥K`, `⌘⌥G`, `⌘⌥R` | Lists worktrees under their repo in the sidebar, with a menu and a New worktree dialog that makes them with [worktrunk](https://worktrunk.dev). `⌘⌥K` and `⌘⌥G` open the ticket and the pull request of the space you are in, in `work` and `prs`. `⌘⌥R` reviews its changes before there is a pull request, in [tuicr](https://tuicr.dev) or the tool you set, and sends your notes to its agent. |
+| [Agent Limits](limits/RECIPE.md), `limits/` | `⌘U` | Shows the plan limits of Claude Code, and of the other agents you list: each limit's percentage, its reset time, where steady use would be by now and when it would run out at this rate, plus whether usage credits are on. A status-row copy shows each agent's limit nearest its cap. |
 
 | `work` | `prs` | `worktrees` | `limits` |
 |---|---|---|---|
-| ![The work dialog: tickets with their pull requests and worktrees](work/preview.png) | ![The prs dialog: pull requests that need me, with review threads](prs/preview.png) | ![The worktree-support sidebar: worktrees under their repo](worktrees/preview.png) | ![The limits dialog: Claude's session and weekly limits, each bar with a tick at the even pace](limits/preview.png) |
+| ![The work dialog: tickets with their pull requests and worktrees](work/screenshot.png) | ![The prs dialog: pull requests that need me, with review threads](prs/screenshot.png) | ![The worktree-support sidebar: worktrees under their repo](worktrees/screenshot.png) | ![The limits dialog: Claude's session and weekly limits, each bar with a tick at the even pace](limits/screenshot.png) |
 
 Each package works alone. Installed together:
 
@@ -33,10 +33,10 @@ The plugins run the mods' own files in the terminal:
 
 | Plugin | What it does |
 |---|---|
-| [`plugins/work`](plugins/work/README.md) | The `work` list in a popup: go to, start or move a ticket. Puts a `$ticket` token on workspaces in the sidebar. |
+| [`plugins/work`](plugins/work/README.md) | The `work` list in a popup: go to, start or move a Jira or Linear ticket. GitHub issues are supported in the mod only. Puts a `$ticket` token on workspaces in the sidebar. |
 | [`plugins/prs`](plugins/prs/README.md) | The `prs` list in a popup, without the agent runs. Alerts come as Herdr toasts, and the sidebar gets `$pr`, `$pr_state`, `$ci` and `$review` tokens. |
 | [`plugins/worktrees`](plugins/worktrees/README.md) | A New worktree popup that makes or reuses a worktrunk worktree and opens its workspace. Herdr's own sidebar groups worktrees under their repo. |
-| [`plugins/limits`](plugins/limits/README.md) | The `limits` rows in a popup. |
+| [`plugins/limits`](plugins/limits/README.md) | The `limits` rows in a popup, without the forecast of when a limit runs out. |
 
 ## Requirements
 
@@ -74,7 +74,7 @@ herdr plugin install filippoliverani/sheep-it/plugins/worktrees
 herdr plugin install filippoliverani/sheep-it/plugins/limits
 ```
 
-Then bind its keys and, for `work` and `prs`, write its `config.js`. Each plugin's README shows how.
+Then bind its keys and, for `work` and `prs`, write its `config.js`. Each plugin's README shows how. `herdr plugin update` updates the installed plugins.
 
 ## Configure
 
@@ -149,7 +149,7 @@ A headless run is denied anything its CLI would ask you about. For the fix run, 
 
 ## What it runs and what it writes
 
-The mods run `git`, `gh`, `wt`, `acli`, your agent CLI, your editor and your diff viewer on your machine, and open links in your browser. `work` calls Linear's API when you configure the Linear tracker.
+The mods run `git`, `gh`, `wt`, `acli`, your agent CLI, your editor, your diff viewer and your review tool on your machine, and open links in your browser. `work` calls Linear's API when you configure the Linear tracker.
 
 `limits` reads Claude Code's sign-in token (from the macOS Keychain, else `~/.claude/.credentials.json`) and sends it to `api.anthropic.com` only. For the other agents you list, `limits` asks each one's CLI, which uses its own sign-in: `codex app-server` (OpenAI), `gh api /copilot_internal/user` (GitHub), `agy usage --json` (Google) and `grok usage --json`.
 
@@ -164,7 +164,7 @@ Agent runs have your CLI's permissions, and they read text that others wrote:
 
 ## Develop
 
-Each package folder has its mods under `mods/`, a `RECIPE.md` (the brief to build it from scratch), a `preview.png` and a `keys.json`. To work on the mods, clone the repo and link each mod into the app's home, so that saving a file reloads it in the running app:
+Each package folder has its mods under `mods/`, a `RECIPE.md` (the brief to build it from scratch; `prs` continues in `RECIPE-RUNS.md`), a `screenshot.png`, the `preview.png` the Herdr gallery shows, and a `keys.json`. To work on the mods, clone the repo and link each mod into the app's home, so that saving a file reloads it in the running app:
 
 ```sh
 git clone https://github.com/filippoliverani/sheep-it.git
@@ -191,7 +191,7 @@ herdr-app check ~/.config/herdr-app/mods/<name>   # each mod you touched
 node --test prs/mods/prs/*.test.js work/mods/work/*.test.js worktrees/mods/*/*.test.js limits/mods/limits/*.test.js plugins/lib/*.test.mjs plugins/*/*.test.mjs scripts/*.test.mjs site/*.test.mjs   # from the repo root
 ```
 
-`sh scripts/check.sh` runs both for every mod, with the copied-file, syntax, lint and shell-script checks CI makes. It also fails when a name from your `config.js` is in a file git would commit, and it builds the promo site in `site/` (its check against this README, then Astro). To run it before every push: `ln -s ../../scripts/check.sh .git/hooks/pre-push` (with a global `core.hooksPath`, your global `pre-push` has to call the repo's). As a hook it checks the working tree, not the commits being pushed, so uncommitted changes count.
+`sh scripts/check.sh` runs both for every mod, with the copied-file, syntax, lint and shell-script checks CI makes. It also fails when a name from your `config.js` is in a file git would commit, or when a `RECIPE.md` is over 64000 bytes, since Herdr's gallery leaves out a package whose recipe is over 64 KB. And it builds the promo site in `site/` (its check against this README, then Astro). To run it before every push: `ln -s ../../scripts/check.sh .git/hooks/pre-push` (with a global `core.hooksPath`, your global `pre-push` has to call the repo's). As a hook it checks the working tree, not the commits being pushed, so uncommitted changes count.
 
 `AGENTS.md` has the conventions for working on these mods and plugins.
 

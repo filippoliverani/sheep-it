@@ -26,11 +26,11 @@ test("a linked pull request row names its author", () => {
 });
 
 test("the header says the note above its keys", () => {
-  const lines = plain(header(DEMO, "", ["esc close"], 72, "Nothing in Work for this workspace")).split("\n");
+  const lines = plain(header(DEMO, "", ["esc close"], 72, "Nothing in Work Switcher for this workspace")).split("\n");
   const without = plain(header(DEMO, "", ["esc close"], 72)).split("\n");
 
-  assert.equal(lines[lines.indexOf("esc close") - 1], "Nothing in Work for this workspace");
-  assert.ok(!without.includes("Nothing in Work for this workspace"), without.join("\n"));
+  assert.equal(lines[lines.indexOf("esc close") - 1], "Nothing in Work Switcher for this workspace");
+  assert.ok(!without.includes("Nothing in Work Switcher for this workspace"), without.join("\n"));
 });
 
 test("every row ends on the list's right edge, with or without a workspace mark", () => {

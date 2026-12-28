@@ -26,6 +26,11 @@ node --test prs/mods/prs/*.test.js work/mods/work/*.test.js worktrees/mods/*/*.t
 # No word of a git-ignored config.js in a file git would commit; CI has no config.js to compare with.
 node scripts/leaks.mjs || status=1
 
+# The Herdr gallery skips a package whose RECIPE.md is over 64 KB, without a word; prs continues in RECIPE-RUNS.md for that reason.
+for recipe in */RECIPE.md; do
+  [ "$(wc -c < "$recipe")" -le 64000 ] || { echo "$recipe is over 64000 bytes: the Herdr gallery would not list it" >&2; status=1; }
+done
+
 # The promo site: its facts against README.md, then the build. Packages are reinstalled when missing or older than the lockfile.
 (cd site && { [ -n "$(find node_modules/.package-lock.json -newer package-lock.json 2>/dev/null)" ] || npm ci; } && npm run build) || status=1
 

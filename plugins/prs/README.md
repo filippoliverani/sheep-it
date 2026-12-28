@@ -1,8 +1,8 @@
-# Pull requests (Herdr plugin)
+# PR Inbox (Herdr plugin)
 
 A popup listing the open GitHub pull requests that are yours or ask something of you, split into "Needs me" and "Waiting on others" and grouped by project. The selected pull request is shown on the right: why it is listed, its reviews and checks, its description, review threads, and the comments and review bodies, newest first (a bot's long one as one line). Hidden HTML comments (`<!-- -->`, such as a pull request template's) are not drawn in the description, the comments or the review threads. Everything else a person wrote is shown as written. A look in the background posts a toast when something new needs you, and puts `$pr`, `$pr_state`, `$ci` and `$review` on the sidebar row of each workspace that is on a listed pull request's worktree.
 
-It is the terminal version of the `prs` mod in this repository and uses the mod's own files for loading, sorting, marking and writing, so both show the same list and send the same things. The agent runs of the mod (agent review, address review, QA run), its check log and its deployment link are not in the plugin. From the popup you can reply to a review thread, resolve it, quote-reply to a comment or review, approve, merge, and hand a pull request to your agent. Colleagues see every one of these. Resolve, approve and merge ask first and send only on `y`.
+It is the terminal version of the `prs` mod in this repository and uses the mod's own files for loading, sorting, marking and writing, so both show the same list and send the same things. The agent runs of the mod (agent review, address review, QA run), its check log and its deployment link are not in the plugin. From the popup you can reply to a review thread, resolve it, quote-reply to a comment or review, approve and merge. Colleagues see every one of these. You can also hand a pull request to an agent on your machine. Resolve, approve and merge ask first and send only on `y`.
 
 ## Requirements
 
@@ -11,6 +11,12 @@ It is the terminal version of the `prs` mod in this repository and uses the mod'
 - fzf 0.59 or later
 - `gh` (logged in), `git` and `wt` ([worktrunk](https://worktrunk.dev))
 - `diffnav` with `delta`, or the viewer `diff` names
+- For the alerts, toasts turned on in Herdr's `config.toml`. They are off by default:
+
+  ```toml
+  [ui.toast]
+  delivery = "herdr"   # or "terminal", "system"
+  ```
 
 The plugin finds these programs on the PATH Herdr starts plugins with, and in `/opt/homebrew/bin` and `/usr/local/bin`, which it adds.
 
@@ -31,7 +37,7 @@ root=$(herdr plugin list --plugin sheep-it.prs --json | jq -r '.result.plugins[0
 cp "$root/config.example.js" "$(herdr plugin config-dir sheep-it.prs)/config.js"
 ```
 
-`projects` lists the repos to look at, each with its local checkout or `null`. The `/review` and `/fixup` messages in `tasks` are slash commands: write plain text if your agent has no such command.
+`projects` lists the repos to look at, each with its local checkout or `null`, and how `M` merges in each project (`squash`, `merge` or `rebase`). `agent` is the command `a` starts; its program must be an agent `herdr agent start` knows, not a script of your own. The `/review` and `/fixup` messages in `tasks` are slash commands: write plain text if your agent has no such command.
 
 If you also use the mod, link its `config.js` there instead, so the two read the same file:
 
@@ -60,6 +66,8 @@ description = "pull requests: this workspace's"
 ```
 
 The `here` action opens the popup on the listed pull request whose worktree the focused workspace is in: the one whose `$pr` is on that workspace's sidebar row. With none, the popup opens as usual, and once it has looked the header says `No listed pull request is on this workspace`.
+
+`prefix+shift+p` is also Herdr's default key to rename a pane: change one of the two.
 
 ## Sidebar tokens
 
@@ -97,8 +105,8 @@ rows = [
 | `A` | approve someone else's pull request, after `y` |
 | `M` | merge your pull request when it is ready, with the project's `merge` method, after `y` |
 | `o` | open the pull request in the browser |
-| `d` | show the diff in the viewer `diff` names (default `diffnav`), inside the popup. On a pull request pushed after your review, it shows only what changed since that review. Quitting the viewer returns to the list. When `gh` or the viewer fails, the popup says so and waits for enter |
-| `n` | go to the next pull request that changed since the popup was last opened |
+| `d` | show the diff in the viewer `diff` names (default `diffnav`), inside the popup. On a pull request pushed after your review, it shows only what changed since that review, or the whole diff when your review has been asked for again. Quitting the viewer returns to the list. When `gh` or the viewer fails, the popup says so and waits for enter |
+| `n` | go to the next pull request that changed since the popup was last closed |
 | `x` | archive the pull request until something changes on it; on an archived one, list it again |
 | `X` | show or hide the archived ones |
 | `y` | copy the command a problem names (`pbcopy`, `wl-copy` or `xclip`) |
@@ -124,7 +132,7 @@ Archived pull requests are kept on this machine only.
 
 ## When it looks
 
-The plugin has no process of its own. It looks when Herdr starts, on the `refresh` action, each time the popup opens, on `r`, and on Herdr events (a workspace focused, an agent's status changed, a worktree created, opened or removed), at most once every 5 minutes. While looks keep failing they are spaced further apart, up to 30 minutes; with no connection, or with GitHub not answering, they keep the usual pace. `r`, the action and the popup always look at once.
+The plugin has no process of its own. It looks when Herdr starts, on the `refresh` action, each time the popup opens, on `r`, after a write you send, and on Herdr events (a workspace focused, an agent's status changed, a worktree created, opened or removed), at most once every 5 minutes. While looks keep failing they are spaced further apart, up to 30 minutes; with no connection, or with GitHub not answering, they keep the usual pace. `r`, the action and the popup always look at once.
 
 To look every 5 minutes even when nothing happens in Herdr, run the `refresh` action from a timer. With cron:
 
@@ -158,5 +166,5 @@ With launchd on macOS, save this as `~/Library/LaunchAgents/com.example.sheep-it
 - There is no count in a status row and no Dock badge. The counts are in the popup's header.
 - The plugin reports tokens only for pull requests in the repos of `config.js` that have a local checkout. It never reports them for a pull request from a fork, whose branch name says nothing about the local branch.
 - Each GitHub search stops at 30 results without saying so. One look costs about 45 of GitHub's 5000 GraphQL points an hour.
-- The `here` action finds only listed pull requests: not a merged one, not one that asks nothing of you and is not yours, not one from a fork, and not one in a repo with no `checkout` in `config.js`.
+- The `here` action finds only listed pull requests: not a merged one, not one that asks nothing of you and is not yours, not one from a fork, and not one in a repo with no local checkout in `config.js`.
 - Code is coloured for Ruby, JavaScript and TypeScript, Python, YAML, JSON, shell, HCL and SQL, one line at a time, as in the mod.

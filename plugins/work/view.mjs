@@ -306,7 +306,7 @@ async function waitForEnter(message) {
 export async function view({ file, missing, error }, { panel = false } = {}) {
   if (missing || error) {
     const where = file ? file.replace(/\/config\.js$/, "") : "the plugin config dir (herdr plugin config-dir sheep-it.work)";
-    return waitForEnter(`Work needs a config.js: copy config.example.js to config.js in ${where}, then edit it.${error ? `\n${error}` : ""}`);
+    return waitForEnter(`Work Switcher needs a config.js: copy config.example.js to config.js in ${where}, then edit it.${error ? `\n${error}` : ""}`);
   }
   await forget();
   const session = createSession(exec);
