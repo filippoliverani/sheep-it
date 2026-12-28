@@ -1,6 +1,7 @@
 {
   "global": {
     "cmd-alt-k": "worktree-tabs.ticket",
-    "cmd-alt-g": "worktree-tabs.pr"
+    "cmd-alt-g": "worktree-tabs.pr",
+    "cmd-alt-r": "mod.open:worktree-review"
   }
 }

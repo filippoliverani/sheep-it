@@ -14,7 +14,7 @@ The same tools also run as plugins for Herdr the terminal multiplexer.
 |---|---|---|
 | [`work/`](work/RECIPE.md) | `⌘K` | Lists your tickets with their pull requests, worktrees and spaces. Enter goes to a row's space, or opens one. On a ticket nobody started, it opens a space on the repo with an agent working on the ticket. |
 | [`prs/`](prs/RECIPE.md) | `⇧⌘G` | Splits open pull requests into "Needs me" and "Waiting on others". Read review threads and a failed check's log, then reply, quote reply, resolve, approve, merge or archive. Agents can review a pull request, answer your reviewers or walk the QA steps ([how](#agent-runs-in-prs)). A status-row copy keeps count and posts alerts. |
-| [`worktrees/`](worktrees/RECIPE.md) | the sidebar, `⌘⌥K`, `⌘⌥G` | Lists worktrees under their repo in the sidebar, with a menu and a New worktree dialog that makes them with [worktrunk](https://worktrunk.dev). The two keys open the ticket and the pull request of the space you are in, in `work` and `prs`. |
+| [`worktrees/`](worktrees/RECIPE.md) | the sidebar, `⌘⌥K`, `⌘⌥G`, `⌘⌥R` | Lists worktrees under their repo in the sidebar, with a menu and a New worktree dialog that makes them with [worktrunk](https://worktrunk.dev). `⌘⌥K` and `⌘⌥G` open the ticket and the pull request of the space you are in, in `work` and `prs`. `⌘⌥R` reviews its changes before there is a pull request, in [tuicr](https://tuicr.dev) or the tool you set, and sends your notes to its agent. |
 | [`limits/`](limits/RECIPE.md) | `⌘U` | Shows the plan limits of Claude Code, and of the other agents you list: each limit's percentage, its reset time, where steady use would be by now and when it would run out at this rate, plus whether usage credits are on. A status-row copy shows each agent's limit nearest its cap. |
 
 | `work` | `prs` | `worktrees` | `limits` |
@@ -43,6 +43,7 @@ The plugins run the mods' own files in the terminal:
 - Herdr desktop app (built on 0.1.21, earlier versions are untested), and Herdr 0.9.5 or later for the plugins
 - `git`, [`gh`](https://cli.github.com) (logged in) and `wt` (worktrunk)
 - `diffnav` (with `delta`) for `d` in `prs`, or any diff viewer set as `diff` in its `config.js`
+- `tuicr` for `⌘⌥R` in `worktrees`, or any review tool set as `review` in `worktree-review`'s `config.js`
 - For Jira tickets, `acli` (the Atlassian CLI, logged in). Linear tickets need a personal API key and no program. GitHub issues need nothing more than `gh`
 - An agent CLI signed in, for starting tickets and for the agent runs in `prs`: Claude Code by default, or Codex, opencode, GitHub Copilot, Antigravity or Grok
 - For the plugins: `node` 22.15 or later, and `fzf` 0.59 or later for `work` and `prs`
@@ -120,6 +121,8 @@ The `config.example.js` in each mod's folder explains every setting, Linear and 
 - Another tracker is an object with the members listed under "Watch out" in [`work/RECIPE.md`](work/RECIPE.md#watch-out).
 
 `limits` needs no `config.js`: without one it shows Claude alone. To show other agents, copy its `config.example.js` to `config.js` and list them in `agents`, by the names `cli` takes in `prs`. The first one opens first.
+
+`worktree-review` needs none either: without one, `⌘⌥R` opens tuicr on the commits and uncommitted changes of the branch. To use another review tool, copy its `config.example.js` to `config.js` and set `review`: the command that opens the tool and, if it keeps notes, the command that prints them.
 
 ### Layout blocks
 

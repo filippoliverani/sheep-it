@@ -1,0 +1,8 @@
+{
+  "place": "none",
+  "title": "Review changes",
+  "overlay": { "kind": "dialog", "width": 560, "height": 440 },
+  "palette": [
+    { "title": "Review changes: the worktree of this space", "command": "mod.open", "args": { "name": "worktree-review" }, "words": "diff review notes agent worktree local changes tuicr" }
+  ]
+}

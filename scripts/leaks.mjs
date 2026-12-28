@@ -7,7 +7,7 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-const CONFIGS = ["prs/mods/prs/config.js", "work/mods/work/config.js"];
+const CONFIGS = ["prs/mods/prs/config.js", "work/mods/work/config.js", "worktrees/mods/worktree-review/config.js"];
 
 const tokensOf = (line) => (line.match(/[\w.~/@+-]+/g) ?? []).map((t) => t.replace(/^\/\//, "").replace(/[./-]+$/, ""));
 const piecesOf = (token) => [token, ...token.split(/[^\w-]+/)];

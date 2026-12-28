@@ -1,5 +1,5 @@
 import { View, div, svg } from "gpui-kit";
-import { v_flex, h_flex } from "gpui-base";
+import { v_flex, h_flex, ScrollHandle } from "gpui-base";
 import { run, props, closeOverlay, openOverlay, setShared, shared, exec, theme, window } from "herdr";
 
 const quote = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
@@ -30,10 +30,15 @@ function showItems(p) {
   ];
 }
 
+// The review tool on this place's changes, or the notes it handed back that nobody sent yet.
+const reviewItem = (p) => ["Review changes", "git-compare", () =>
+  openOverlay({ mod: "worktree-review", kind: "dialog", width: 560, height: 440, props: { path: p.path, space: p.space ?? null } })];
+
 function items(p) {
   if (p.kind === "space") return [
     ...editorItems(p),
     ...folderItems(p),
+    ...(p.git && !p.machine ? [reviewItem(p)] : []),
     ...showItems(p),
     // New goes through worktrunk (`worktree-new`); a repo on another machine,
     // and Open, keep Herdr's own worktree dialog, sized as the shipped menu opens it.
@@ -55,6 +60,7 @@ function items(p) {
     // worktree-support does this one: it needs the new space's id.
     ["Show changes", "git-compare", () =>
       setShared("worktree-support.request", { id: `${Date.now()}-${Math.random()}`, at: Date.now(), action: "changes", path: p.path, machine: p.machine })],
+    ...(p.machine ? [] : [reviewItem(p)]),
     ...editorItems(p),
     ...showItems(p),
   ];
@@ -75,12 +81,17 @@ function items(p) {
   return list;
 }
 
+// The heights `worktree-support` opens this popup at, less its border: change them together. They fit the Review
+// changes row; a menu that is taller still scrolls, with its cursor in view, where it would be cut.
+const HEIGHTS = { space: 355, tree: 425 };
+
 const herdrRemove = (space, apart) => ["Remove worktree", "archive",
   () => openOverlay({ mod: "worktree", kind: "dialog", width: 440, height: 260, props: { space, action: "remove" } }), apart];
 
 export default class WorktreeActions extends View {
   init(_props, cx) {
     this.at = 0;
+    this.scroll = ScrollHandle.new();
     this.handle = cx.focus_handle();
     this.handle.focus();
   }
@@ -99,7 +110,10 @@ export default class WorktreeActions extends View {
       .id("worktree-actions")
       .track_focus(this.handle)
       .w_full()
+      .max_h(props()?.kind === "space" ? HEIGHTS.space : HEIGHTS.tree)
       .min_h(0)
+      .overflow_y_scroll()
+      .track_scroll(this.scroll)
       .p(5)
       .bg(t.popover)
       .text_size(12.8)
@@ -109,10 +123,12 @@ export default class WorktreeActions extends View {
         else if (e.key === "enter") return this.choose(this.at, cx);
         else if (e.key === "escape") return closeOverlay(props().overlay);
         else return;
+        this.scroll.scroll_to_item(this.at);
         cx.notify();
       })
       .children(list.map((it, i) =>
         v_flex()
+          .flex_none()
           // it[3]: the first of the destructive items, set apart.
           .when(Boolean(it[3]), (el) => el.child(div().mx(7).my(4).h(1).bg(t.border)))
           .child(h_flex()
