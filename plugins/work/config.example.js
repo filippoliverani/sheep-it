@@ -32,8 +32,9 @@ export default {
   // Local checkouts. A pull request of a repo not listed opens in the browser.
   // A ticket nobody started asks which one to start in when there are several.
   repos: ["/path/to/app", "/path/to/infra", "/path/to/playbook"],
-  // Starting a ticket: this agent, in a new workspace on the repo, with this first message. Any agent CLI's argv works
-  // (["codex"], ["opencode"]); `/start` is a Claude Code slash command: with another CLI, write the message as plain text.
+  // Starting a ticket: this agent, in a new workspace on the repo, with this first message. The program must be
+  // an agent `herdr agent start` knows (["codex"], ["opencode"]), not a script of your own.
+  // `/start` is a Claude Code slash command: with another CLI, write the message as plain text.
   agent: ["claude"],
   startTask: "/start {key}",
   // Used by the mod only: the plugin looks on Herdr events, at most every 2 minutes.
