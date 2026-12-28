@@ -6,7 +6,24 @@ It reads Claude Code's OAuth token (macOS Keychain item "Claude Code-credentials
 
 ## Other agents
 
-A `config.js` lists the agents to show. It goes in the folder `herdr plugin config-dir sheep-it.limits` prints; copy `config.example.js` from here to start. `agents: ["claude", "codex"]` draws a line of their names on top, the open one in bold, and opens the first. `tab` moves to the next agent and `1`–`9` open one by position; `r` looks again for the open one. The names are those `prs`'s `cli` takes. Each agent's own CLI prints its usage, with its own sign-in, which the plugin never reads: Codex through `codex app-server` (`account/rateLimits/read`, about 5 s), Copilot through `gh api /copilot_internal/user`, Antigravity through `agy usage --json`, Grok through `grok usage --json`; all undocumented. opencode has no plan of its own, so its tab says so. When `config.js` cannot be read, the popup names the problem on top and shows Claude alone.
+A `config.js` lists the agents to show. It goes in the folder `herdr plugin config-dir sheep-it.limits` prints:
+
+```js
+export default {
+  agents: ["claude", "codex"],
+};
+```
+
+The names are `claude`, `codex`, `opencode`, `copilot`, `agy` and `grok`, those `cli` takes in `prs`. With two or more the popup draws a line of their names on top, the open one in bold, and opens the first. `tab` moves to the next agent and `1`–`9` open one by position; `r` looks again for the open one.
+
+Each agent's own CLI prints its usage, with its own sign-in, which the plugin never reads. All of these are undocumented:
+
+- Codex through `codex app-server` (`account/rateLimits/read`, about 5 s)
+- Copilot through `gh api /copilot_internal/user`
+- Antigravity through `agy usage --json`
+- Grok through `grok usage --json`
+
+opencode has no plan of its own, so its tab says so. When `config.js` cannot be read, the popup names the problem on top and shows Claude alone.
 
 ## Requirements
 

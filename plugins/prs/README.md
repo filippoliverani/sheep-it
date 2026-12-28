@@ -2,14 +2,17 @@
 
 A popup listing the open GitHub pull requests that are yours or ask something of you, split into "Needs me" and "Waiting on others" and grouped by project. The selected pull request is shown on the right: why it is listed, its reviews and checks, its description, review threads, and the comments and review bodies, newest first (a bot's long one as one line). Hidden HTML comments (`<!-- -->`, such as a pull request template's) are not drawn in the description, the comments or the review threads. Everything else a person wrote is shown as written. A look in the background posts a toast when something new needs you, and puts `$pr`, `$pr_state`, `$ci` and `$review` on the sidebar row of each workspace that is on a listed pull request's worktree.
 
-It is the terminal version of the `prs` mod in this repository and uses the mod's own files for loading, sorting, marking and writing, so both show the same list and send the same things. From the popup you can reply to a review thread, resolve it, quote-reply to a comment or review, approve, merge, and hand a pull request to your agent. Colleagues see every one of these. Resolve, approve and merge ask first and send only on `y`.
+It is the terminal version of the `prs` mod in this repository and uses the mod's own files for loading, sorting, marking and writing, so both show the same list and send the same things. The agent runs of the mod (agent review, address review, QA run), its check log and its deployment link are not in the plugin. From the popup you can reply to a review thread, resolve it, quote-reply to a comment or review, approve, merge, and hand a pull request to your agent. Colleagues see every one of these. Resolve, approve and merge ask first and send only on `y`.
 
 ## Requirements
 
 - Herdr 0.9.5 or later, on macOS or Linux
-- node 22.15 or later, found the same way as the programs below
+- node 22.15 or later
 - fzf 0.59 or later
-- `gh` (logged in), `git`, `wt` ([worktrunk](https://worktrunk.dev)), and `diffnav` with `delta`, or the viewer `diff` names, on the PATH Herdr starts plugins with, or in `/opt/homebrew/bin` or `/usr/local/bin`, which the plugin adds (`plugins/lib/node.sh` and `tick.sh`)
+- `gh` (logged in), `git` and `wt` ([worktrunk](https://worktrunk.dev))
+- `diffnav` with `delta`, or the viewer `diff` names
+
+The plugin finds these programs on the PATH Herdr starts plugins with, and in `/opt/homebrew/bin` and `/usr/local/bin`, which it adds.
 
 ## Install
 
@@ -21,11 +24,14 @@ The plugin imports files from elsewhere in the repository (`plugins/lib` and the
 
 ## Configure
 
-The settings are a `config.js` in the plugin's config dir, in the mod's format:
+The settings are a `config.js` in the plugin's config dir, in the mod's format. Copy the example from the plugin's folder (`plugin_root` in `herdr plugin list --plugin sheep-it.prs --json`; the command needs `jq`), then edit it:
 
 ```sh
-cp config.example.js "$(herdr plugin config-dir sheep-it.prs)/config.js"
+root=$(herdr plugin list --plugin sheep-it.prs --json | jq -r '.result.plugins[0].plugin_root')
+cp "$root/config.example.js" "$(herdr plugin config-dir sheep-it.prs)/config.js"
 ```
+
+`projects` lists the repos to look at, each with its local checkout or `null`. The `/review` and `/fixup` messages in `tasks` are slash commands: write plain text if your agent has no such command.
 
 If you also use the mod, link its `config.js` there instead, so the two read the same file:
 
@@ -57,7 +63,7 @@ The `here` action opens the popup on the listed pull request whose worktree the 
 
 ## Sidebar tokens
 
-Each workspace on a listed pull request's worktree gets these tokens. They have the same names and values as the sidebar plugin they replace, so an existing sidebar configuration keeps working:
+Each workspace on a listed pull request's worktree gets these tokens. Show them with a `rows` setting in Herdr's `config.toml`, as in the example under the table:
 
 | Token | Values |
 |---|---|
@@ -87,7 +93,7 @@ rows = [
 | `j` `k` `↑` `↓` | move |
 | `⏎` | go to the pull request's worktree, making it with `wt switch pr:N` when there is none; a repo with no local checkout in `config.js` opens the browser |
 | `l` `→` | list the pull request's review threads and comments, each one's card or whole text on the right |
-| `a` | hand the pull request to the agent in `config.js` (`agent`), in the workspace open on its worktree (a new tab there) or else a new workspace, with the task in `tasks` for what it needs: a review, comments to address, or failing CI |
+| `a` | hand the pull request to the agent in `config.js` (`agent`, else the one `cli` names), in the workspace open on its worktree (a new tab there) or else a new workspace, with the task in `tasks` for what it needs: a review, comments to address, or failing CI |
 | `A` | approve someone else's pull request, after `y` |
 | `M` | merge your pull request when it is ready, with the project's `merge` method, after `y` |
 | `o` | open the pull request in the browser |
@@ -118,7 +124,7 @@ Archived pull requests are kept on this machine only.
 
 ## When it looks
 
-The plugin has no process of its own. It looks when Herdr starts, on the `refresh` action, each time the popup opens, on `r`, and on Herdr events (a workspace focused, an agent's status changed, a worktree created, opened or removed), at most once every 5 minutes. While looks keep failing they are spaced further apart, up to 30 minutes. `r`, the action and the popup always look at once.
+The plugin has no process of its own. It looks when Herdr starts, on the `refresh` action, each time the popup opens, on `r`, and on Herdr events (a workspace focused, an agent's status changed, a worktree created, opened or removed), at most once every 5 minutes. While looks keep failing they are spaced further apart, up to 30 minutes; with no connection, or with GitHub not answering, they keep the usual pace. `r`, the action and the popup always look at once.
 
 To look every 5 minutes even when nothing happens in Herdr, run the `refresh` action from a timer. With cron:
 
@@ -147,6 +153,7 @@ With launchd on macOS, save this as `~/Library/LaunchAgents/com.example.sheep-it
 ## Limits
 
 - Alerts are posted for review requested, ready to merge and my CI failed, once each. The first look after install posts none. A toast cannot be clicked: the popup opens on the newest pull request you were alerted about and have not looked at yet.
+- One more toast says when GitHub needs you (signed out, `gh` not installed, an unknown failure). Alerts are paused until a look works again.
 - Herdr drops a toast when no client is attached. A dropped alert is posted again at the next look. Alerts from one look are posted about a second apart, because Herdr shows only the first of several toasts sent within a second.
 - There is no count in a status row and no Dock badge. The counts are in the popup's header.
 - The plugin reports tokens only for pull requests in the repos of `config.js` that have a local checkout. It never reports them for a pull request from a fork, whose branch name says nothing about the local branch.

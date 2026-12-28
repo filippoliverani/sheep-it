@@ -14,8 +14,9 @@ export default {
   ],
   // The agent CLI the hand-off and the headless runs below use: "claude" (Claude Code, the default), "codex",
   // "opencode", "copilot", "agy" (Antigravity) or "grok". Each is a preset of commands, resume and output format.
-  // Every preset but "agy" makes the review and triage read-only with that CLI's own flag; "agy" and a command of your own
-  // without one have `readOnly: false`, and then each run asks for a second key first.
+  // Every preset but "agy" makes the triage read-only with that CLI's own flag, and the review too, except Claude's review,
+  // which follows your Claude Code permission settings. "agy" and a command of your own have `readOnly: false`, unless you
+  // set it, and then each run asks for a second key first.
   cli: "claude",
   // Handing a PR off: this agent, in the PR's worktree. Leave it out to use the CLI `cli` names.
   // The `/review` and `/fixup` tasks are Claude Code slash commands: with another CLI, write them as plain text.

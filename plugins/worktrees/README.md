@@ -7,8 +7,10 @@ Herdr's own sidebar groups each worktree's workspace under its repo, so this plu
 ## Requirements
 
 - Herdr 0.9.5 or later, on macOS or Linux
-- node 22.15 or later, found the same way as the programs below
-- `git` and `wt` on the PATH Herdr starts plugins with, or in `/opt/homebrew/bin` or `/usr/local/bin`, which the plugin adds (`plugins/lib/node.sh`)
+- node 22.15 or later
+- `git` and `wt`
+
+The plugin finds these programs on the PATH Herdr starts plugins with, and in `/opt/homebrew/bin` and `/usr/local/bin`, which it adds.
 
 ## Install
 

@@ -19,6 +19,6 @@ export const plugins = {
 export const requirements = [
   ["Herdr desktop app (built on 0.1.21, earlier versions are untested), and Herdr 0.9.5 or later for the plugins"],
   ["`git`, [`gh`](https://cli.github.com) (logged in) and `wt` (worktrunk)"],
-  ["For the plugins: `node` 22.15 or later and `fzf` 0.59 or later"],
+  ["For the plugins: `node` 22.15 or later, and `fzf` 0.59 or later for `work` and `prs`"],
   ["An agent CLI signed in", "Claude Code by default, or Codex, opencode, GitHub Copilot, Antigravity or Grok"],
 ];

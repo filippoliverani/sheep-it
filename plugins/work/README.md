@@ -7,9 +7,12 @@ It is the terminal version of the `work` mod in this repository and uses the mod
 ## Requirements
 
 - Herdr 0.9.5 or later, on macOS or Linux
-- node 22.15 or later, found the same way as the programs below
+- node 22.15 or later
 - fzf 0.59 or later
-- `gh` (logged in), `git` and `wt` ([worktrunk](https://worktrunk.dev)) on the PATH Herdr starts plugins with, or in `/opt/homebrew/bin` or `/usr/local/bin`, which the plugin adds (`plugins/lib/node.sh` and `tick.sh`); `acli` (logged in) for Jira tickets
+- `gh` (logged in), `git` and `wt` ([worktrunk](https://worktrunk.dev))
+- `acli` (logged in) for Jira tickets, or a personal API key for Linear
+
+The plugin finds these programs on the PATH Herdr starts plugins with, and in `/opt/homebrew/bin` and `/usr/local/bin`, which it adds.
 
 ## Install
 
@@ -21,11 +24,14 @@ The plugin imports files from elsewhere in the repository (`plugins/lib` and the
 
 ## Configure
 
-The settings are a `config.js` in the plugin's config dir, in the mod's format:
+The settings are a `config.js` in the plugin's config dir, in the mod's format. Copy the example from the plugin's folder (`plugin_root` in `herdr plugin list --plugin sheep-it.work --json`; the command needs `jq`), then edit it:
 
 ```sh
-cp config.example.js "$(herdr plugin config-dir sheep-it.work)/config.js"
+root=$(herdr plugin list --plugin sheep-it.work --json | jq -r '.result.plugins[0].plugin_root')
+cp "$root/config.example.js" "$(herdr plugin config-dir sheep-it.work)/config.js"
 ```
+
+`trackers` is where tickets come from, and `repos` lists your local checkouts. The `/start` messages are slash commands: write plain text if your agent has no such command.
 
 If you also use the mod, link its `config.js` there instead, so the two read the same file:
 
