@@ -82,7 +82,9 @@ export default class Work extends View {
       cx.timer.after(600, () => this.input.focus());
     }
     if (this.demo) return;
-    cx.spawn(async (cx) => {
+    // From a timer, not from here: opened by a menu that closes, a look started now is cancelled with the menu and its
+    // promise never settles.
+    cx.timer.after(0, async (cx) => {
       this.missing = await configure();
       this.ready = !this.missing;
       cx.notify();
@@ -339,8 +341,9 @@ export default class Work extends View {
     return row.kind === "ticket" ? trackerOf(row.ticket)?.url?.(row.ticket.key) ?? null : row.pr?.url ?? null;
   }
 
+  // Not before `ready`: the first draw can still belong to the menu that opened the dialog, and its timer goes with the menu.
   want(row, cx) {
-    if (!row || row.kind !== "ticket" || this.details[row.id] || this.asked === row.id || this.demo) return;
+    if (!this.ready || !row || row.kind !== "ticket" || this.details[row.id] || this.asked === row.id || this.demo) return;
     this.asked = row.id;
     cx.timer.after(200, (cx) => {
       if (this.asked !== row.id) return;

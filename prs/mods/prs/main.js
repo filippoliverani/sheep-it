@@ -344,8 +344,10 @@ export default class Prs extends View {
     this.revealed = false;
   }
 
+  // From a timer, not straight from `init()`: opened by a menu that closes, a look started there is cancelled with the menu
+  // and its promise never settles.
   start(cx, then) {
-    cx.spawn(async (cx) => {
+    cx.timer.after(0, async (cx) => {
       this.missing = await configure();
       this.ready = !this.missing;
       cx.notify();
@@ -762,8 +764,9 @@ export default class Prs extends View {
     this.done();
   }
 
+  // Not before `ready`: the first draw can still belong to the menu that opened the dialog, and its timer goes with the menu.
   want(row, cx) {
-    if (!row || this.demo || !due(this.details[row.id], row.item) || this.asked === row.id) return;
+    if (!this.ready || !row || this.demo || !due(this.details[row.id], row.item) || this.asked === row.id) return;
     this.asked = row.id;
     cx.timer.after(200, (cx) => {
       if (this.asked !== row.id) return;

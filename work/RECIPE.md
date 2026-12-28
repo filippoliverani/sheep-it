@@ -131,6 +131,7 @@ An open copy looks again every `refreshMs` while the window is visible, and not 
 
 ## Watch out
 
+- The mod starts its first look from a `cx.timer.after(0, …)`, never straight from `init()`: opened from a menu that closes itself (`worktree-actions` does), a look started in `init()` is cancelled with the menu, its promise never settles, and the dialog stays on the old rows. The details of a row wait for that timer too: a request made by the first draw is lost the same way.
 - `config.js` is not in the repo. Without it the dialog and the side panel say to copy `config.example.js` to `config.js` in the mod's folder, and nothing runs: no program, no timer. Saving `config.js` reloads the mod. A `config.js` that fails to load shows its error under the same message.
 - Settings are `{ trackers, repos, agent, startTask, refreshMs }`, defaulting to `[]`, `[]`, `["claude"]` (the argv of the agent a start runs), `"Start work on {key}"` (the first message, `{key}` replaced by the ticket's key) and `120000`. Nothing about a project is configured: projects, their names, their statuses and the ticket-key pattern come from the trackers. With no `trackers` no program is called for tickets and the list shows pull requests and worktrees only, under "Other".
 - A tracker is an object in `config.js`'s `trackers`:

@@ -343,6 +343,7 @@ For your own pull request, `⇧F` answers what reviewers left on it in four step
 
 ## Watch out
 
+- The mod starts its first look from a `cx.timer.after(0, …)`, never straight from `init()`: opened from a menu that closes itself (`worktree-actions` does), a look started in `init()` is cancelled with the menu, its promise never settles, and the dialog stays on the old rows. The details of a row wait for that timer too: a request made by the first draw is lost the same way.
 - `gh run view --job <id> --log-failed` returned the whole job's log, not the failed step's, every line `<job>\tUNKNOWN STEP\t<timestamp> <text>` (2026-12-17), and the last `##[error]` line was 19 lines before the end. Hence step names from the jobs endpoint and the cut at the last error. A run still in progress, an expired log and a log over the app's 8 MiB `exec` cap were not tried.
 - `config.js` is not in the repo. Without it the dialog says to copy `config.example.js` to `config.js` in the mod's folder, the pill reads `Pull requests: no config.js`, and nothing runs: no look, no timer, no alert. Saving `config.js` reloads the mod. A `config.js` that fails to load shows its error under the same message.
 - A block in a hidden column never starts, and only the badge copy polls. Put it somewhere always shown, or there are no alerts.
