@@ -13,6 +13,9 @@ function data(fields) {
   return { at: NOW, got: NOW, limits: [limit({})], credits: null, error: null, ...fields };
 }
 
+// A 5-hour window with 2 h 14 min left.
+const SESSION = { window: 5 * 3600000, resetsAt: Date.parse("2026-12-04T17:10:00Z") };
+
 const rowOf = (fields) => viewOf(data({ limits: [limit(fields)] }), NOW).rows[0];
 
 test("a limit under 80 is normal", () => {
@@ -78,12 +81,42 @@ test("the pace is taken at the look, and a window reset since has none", () => {
 test("the row says the even pace in words", () => {
   const row = rowOf({ percent: 80, window: 18000000, resetsAt: NOW + 2 * 3600000 });
   assert.equal(row.pace, 60);
-  assert.equal(row.label, "Session (5h): 80%, near limit, even pace 60%");
+  assert.equal(row.label, "Session (5h): 80%, near limit, even pace 60%, runs out Fri 04 Dec 15:41 at this rate");
   assert.ok(row.resets.endsWith(" · even pace 60%"));
   assert.equal(rowOf({ percent: 80 }).label, "Session (5h): 80%, near limit");
   const odd = rowOf({ window: 300 * 60000, resetsAt: NOW + 134 * 60000 });
   assert.equal(odd.pace, 55.3);
   assert.ok(odd.resets.endsWith(" · even pace 55%"));
+});
+
+test("a limit ahead of its pace says when it runs out", () => {
+  assert.equal(rowOf({ percent: 80, ...SESSION }).runsOut, "runs out Fri 04 Dec 15:37 · in 41 min at this rate");
+});
+
+test("a limit that lasts to its reset has no forecast", () => {
+  const row = rowOf({ percent: 50, ...SESSION });
+  assert.equal(row.runsOut, null);
+  assert.equal(row.lasts, true);
+});
+
+test("a limit at its cap or minutes into its window is not said to last", () => {
+  assert.equal(rowOf({ percent: 100, ...SESSION }).lasts, false);
+  assert.equal(rowOf({ percent: 10, window: 5 * 3600000, resetsAt: NOW + 290 * 60000 }).lasts, false);
+});
+
+test("no forecast in the first twentieth of a window, at the cap, or with nothing used", () => {
+  assert.equal(rowOf({ percent: 10, window: 5 * 3600000, resetsAt: NOW + 290 * 60000 }).runsOut, null);
+  assert.equal(rowOf({ percent: 100, ...SESSION }).runsOut, null);
+  assert.equal(rowOf({ percent: 0, ...SESSION }).runsOut, null);
+});
+
+test("a forecast already behind now is dropped", () => {
+  const old = data({ got: NOW - 2 * 3600000, limits: [limit({ percent: 55, window: 5 * 3600000, resetsAt: NOW + 3600000 })] });
+  assert.equal(viewOf(old, NOW).rows[0].runsOut, null);
+});
+
+test("the label says the forecast", () => {
+  assert.ok(rowOf({ percent: 80, ...SESSION }).label.endsWith(", runs out Fri 04 Dec 15:37 at this rate"));
 });
 
 test("the demo rows carry a pace", () => {
@@ -201,7 +234,7 @@ test("the pill shows each agent at the limit nearest its cap", () => {
     ["Claude", "ready", "57%", 57.8, "normal"],
     ["Codex", "ready", "86%", 86, "near"],
   ]);
-  assert.equal(pill.says, "Claude: Session (5h): 57.8%, even pace 55%, Updated just now · Codex: 5 hours: 86%, near limit, even pace 60%, Updated just now · click to open");
+  assert.equal(pill.says, "Claude: Session (5h): 57.8%, even pace 55%, runs out Fri 04 Dec 16:57 at this rate, Updated just now · Codex: 5 hours: 86%, near limit, even pace 60%, runs out Fri 04 Dec 15:25 at this rate, Updated just now · click to open");
 });
 
 test("the pill ranks a limit the endpoint calls near above a higher calm one", () => {
@@ -238,7 +271,7 @@ test("the pill of a failed look with nothing kept says the problem, loud when it
 test("the pill of a stale reading keeps its number, says how old it is and why", () => {
   const part = pillOf(["claude"], demo("stale", NOW), NOW).parts[0];
   assert.deepEqual([part.state, part.percent, part.problem], ["ready", "57%", "quiet"]);
-  assert.equal(part.says, "Claude: Session (5h): 57.8%, even pace 51%, Updated 12 min ago, No connection to api.anthropic.com.");
+  assert.equal(part.says, "Claude: Session (5h): 57.8%, even pace 51%, runs out Fri 04 Dec 16:36 at this rate, Updated 12 min ago, No connection to api.anthropic.com.");
 });
 
 test("the pill of an account with no limits says so", () => {

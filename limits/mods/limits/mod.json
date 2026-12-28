@@ -1,7 +1,7 @@
 {
   "place": "none",
   "title": "Agent limits",
-  "overlay": { "kind": "dialog", "width": 460, "height": 380 },
+  "overlay": { "kind": "dialog", "width": 460, "height": 440 },
   "palette": [
     { "title": "Agent limits: session and weekly usage", "command": "mod.open", "args": { "name": "limits" }, "words": "claude usage limit quota session weekly credits codex copilot opencode antigravity grok agent" }
   ]

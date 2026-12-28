@@ -1,3 +1,4 @@
+process.env.TZ = "UTC";
 import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -196,9 +197,9 @@ test("a limit at 80% or with a warning severity is near", () => {
 const H = 60 * MIN;
 const AHEAD_OF = (now, fields = {}) => ({ got: now, limits: [{ name: "Weekly", percent: 45, severity: "normal", window: 168 * H, resetsAt: now + 117.6 * H, ...fields }] });
 
-test("a limit under 80% but 10 points ahead of even pace is named, with its even pace", () => {
+test("a limit under 80% but 10 points ahead of even pace is named, with when it runs out", () => {
   const now = 1800000000000;
-  assert.deepEqual(nearOf(AHEAD_OF(now), now), { names: ["Weekly 45%, ahead of even pace 30%"], age: "<1m ago" });
+  assert.deepEqual(nearOf(AHEAD_OF(now), now), { names: ["Weekly 45%, runs out Sun 17 Jan 21:36 at this rate"], age: "<1m ago" });
 });
 
 test("a limit less than 10 points ahead, or with no window length, is not named", () => {
@@ -287,7 +288,7 @@ test("a CLI near its limits is asked about, named by the program the command run
 });
 
 test("a CLI ahead of even pace is asked about in the words limits prints", () => {
-  assert.deepEqual(startOf("review", { ...CLEAR, cli: "claude", limits: AHEAD_OF(NOW) }), { ask: "review", say: "Claude limits: Weekly 45%, ahead of even pace 30% (<1m ago)" });
+  assert.deepEqual(startOf("review", { ...CLEAR, cli: "claude", limits: AHEAD_OF(NOW) }), { ask: "review", say: "Claude limits: Weekly 45%, runs out Sat 03 Jan 16:22 at this rate (<1m ago)" });
 });
 
 test("a start asks one question at a time: stop, then re-run, then write access, then limits", () => {

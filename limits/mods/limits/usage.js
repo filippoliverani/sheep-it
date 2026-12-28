@@ -42,6 +42,19 @@ export function paceOf(limit, now) {
   return Math.round((1 - left / limit.window) * 1000) / 10;
 }
 
+// Under this much of a window gone, in percent, a forecast says more about the first minutes than about the window.
+const MIN_PACE = 5;
+
+// When the limit reaches 100% if use goes on at the window's average rate so far; null when it lasts to its reset, is
+// already reached, or it is too early to say. prs/mods/prs/review.js holds a copy; a change here needs that one too.
+export function runOutOf(limit, at) {
+  const pace = paceOf(limit, at);
+  if (pace == null || pace < MIN_PACE || !(limit.percent > 0) || limit.percent >= 100) return null;
+  const gone = limit.window - (limit.resetsAt - at);
+  const out = Math.round(at + (gone * (100 - limit.percent)) / limit.percent);
+  return out < limit.resetsAt ? out : null;
+}
+
 function rowOf(limit, index, now, at) {
   const value = Math.round(limit.percent * 10) / 10;
   const percent = `${value}%`;
@@ -49,6 +62,9 @@ function rowOf(limit, index, now, at) {
   const tag = TAGS[level];
   const pace = limit.resetsAt > now ? paceOf(limit, at) : null;
   const even = pace == null ? "" : `even pace ${Math.round(pace)}%`;
+  const out = limit.resetsAt > now ? runOutOf(limit, at) : null;
+  const ahead = out > now;
+  const lasts = pace >= MIN_PACE && value < 100 && out == null;
   return {
     id: `l${index}`,
     name: limit.name,
@@ -58,8 +74,10 @@ function rowOf(limit, index, now, at) {
     pace,
     level,
     tag,
-    label: `${limit.name}: ${percent}${tag ? `, ${tag}` : ""}${even ? `, ${even}` : ""}`,
+    label: `${limit.name}: ${percent}${tag ? `, ${tag}` : ""}${even ? `, ${even}` : ""}${ahead ? `, runs out ${stampOf(out)} at this rate` : ""}`,
     resets: [resetsOf(limit.resetsAt, now), even].filter(Boolean).join(" · "),
+    runsOut: ahead ? `runs out ${stampOf(out)} · ${distanceOf(out - now)} at this rate` : null,
+    lasts,
     share: limit.share ? `${limit.share.used}% of weekly used, allowance ${limit.share.allowance}%` : null,
   };
 }

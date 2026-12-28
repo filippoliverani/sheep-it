@@ -141,11 +141,30 @@ function paceOf(limit, now) {
   return Math.round((1 - left / limit.window) * 1000) / 10;
 }
 
+// Same rule as `runOutOf` and `MIN_PACE` in limits/mods/limits/usage.js; a change there needs this one too.
+const MIN_PACE = 5;
+function runOutOf(limit, at) {
+  const pace = paceOf(limit, at);
+  if (pace == null || pace < MIN_PACE || !(limit.percent > 0) || limit.percent >= 100) return null;
+  const gone = limit.window - (limit.resetsAt - at);
+  const out = Math.round(at + (gone * (100 - limit.percent)) / limit.percent);
+  return out < limit.resetsAt ? out : null;
+}
+
+// Same words as `stampOf` in limits/mods/limits/usage.js; a change there needs this one too.
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const pad = (n) => String(n).padStart(2, "0");
+function stampOf(ms) {
+  const d = new Date(ms);
+  return `${DAYS[d.getDay()]} ${pad(d.getDate())} ${MONTHS[d.getMonth()]} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 // How far past even pace, in points, a limit under 80% must be to be named. prs's own margin: limits draws the tick only.
 const AHEAD = 10;
 
 // The limits of the CLI the command runs near or past their cap in `limits.data`, or well ahead of even pace at the time
-// of the look, with how old that look is; null when none or no data.
+// of the look (with when they run out at that rate, else the even pace), with how old that look is; null when none or no data.
 export function nearOf(limits, now) {
   const seen = limits?.got ?? limits?.at;
   const at = seen ?? now;
@@ -153,7 +172,9 @@ export function nearOf(limits, now) {
     const percent = Math.round(l.percent);
     if (near(l)) return `${l.name} ${percent}%`;
     const pace = l.resetsAt > now ? paceOf(l, at) : null;
-    return pace != null && percent - pace >= AHEAD ? `${l.name} ${percent}%, ahead of even pace ${Math.round(pace)}%` : null;
+    if (pace == null || percent - pace < AHEAD) return null;
+    const out = runOutOf(l, at);
+    return out != null && out > now ? `${l.name} ${percent}%, runs out ${stampOf(out)} at this rate` : `${l.name} ${percent}%, ahead of even pace ${Math.round(pace)}%`;
   };
   const names = (limits?.limits ?? []).map(said).filter(Boolean);
   if (!names.length) return null;

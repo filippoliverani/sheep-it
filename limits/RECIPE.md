@@ -6,13 +6,14 @@ A small dialog that shows how much of your agents' plan limits is used, Claude C
 
 ## What you see
 
-- **Dialog**, 460 wide and 380 high, on the popover background.
+- **Dialog**, 460 wide and 440 high (three limits fit, each with its forecast), on the popover background.
 - **Header**: "Claude limits" in 15px semibold on the left; on the right, in 11px dim, a spinner while a look runs, else when the last look worked (`Updated just now`, `Updated 12 min ago`). Close is hinted once, in the footer.
 - **Problem block**, under the header when the last look failed: a raised box (radius 7) with a `!` (yellow when it passes by itself: rate limit, no connection, not answering; red when it needs you: signed out, sign-in expired, a changed answer, or a failure it does not know, whose own words are the first line over `Press r to try again.`), what happened in plain words, what to do in dim, the raw detail in dim (truncated, full text as tooltip; left out when it repeats the first line), and an accent `Try again` (a dim `Trying…` that cannot be clicked while a look runs; absent for a `config.js` problem).
 - **Body**, a scrolling column, one block per limit with 14px between blocks:
   - the limit's name in 12.8px (truncated, full name as tooltip); `near limit` or `limit reached` in 11px in the level's colour; the percentage in 12.8px semibold, right-aligned in a 52px slot;
-  - a 10px bar, 6px below: a raised track with an input-coloured border, filled to the percentage (held at 100) in the accent colour, yellow (`ansi3`) when near, red (`ansi1`) when reached; when the window's length is known, an even-pace tick: 2px wide, in the foreground colour, 16px tall and centred on the 10px track (it overhangs 3px above and below), at the share of the window already gone; the whole bar's tooltip reads `Even pace: 55% of the window gone · used 57.8%`;
+  - a 10px bar, 6px below: a raised track with an input-coloured border, filled to the percentage (held at 100) in the accent colour, yellow (`ansi3`) when near, red (`ansi1`) when reached; when the window's length is known, an even-pace tick: 2px wide, in the foreground colour, 16px tall and centred on the 10px track (it overhangs 3px above and below), at the share of the window already gone; the whole bar's tooltip reads `Even pace: 55% of the window gone · used 57.8%`, and ends `· lasts to the reset at this rate` when it does (not said at the cap, nor in the first twentieth of the window);
   - `resets Fri 04 Dec 17:10 · in 2 h 14 min · even pace 55%` in 11px dim (local time; `resetting now` once passed; nothing when the endpoint gives no time; the even pace only with a tick);
+  - `runs out Fri 04 Dec 16:57 · in 2 h 1 min at this rate` in 11px yellow (`ansi3`; the bar keeps its level's colour), full sentence as tooltip, only when use at this rate reaches 100% before the reset. There is no line, and no gap, when the limit lasts to its reset, is reached, has nothing used, has no even pace, is in the first twentieth of its window, or when the forecast of an old reading already lies in the past;
   - under a per-model limit, `16% of weekly used, allowance 50%` in 11px dim.
 - **Credits line** under a 1px border: `Usage credits: on` or `Usage credits: off (out of credits)` in 11.5px muted. Absent when the endpoint says nothing about credits.
 - **Footer**, 28px high under a 1px border: `r refresh` and `esc close`, the key in muted and the label in dim, 11px.
@@ -26,8 +27,8 @@ All colours are the theme's.
 - The first open ever shows a spinner and `Loading…` where the rows go.
 - A failed look keeps the rows of the last one that worked, at 60% opacity under the problem block, and the header says how old they are. With no rows to keep, the problem block is alone.
 - An account with no limits says `This account has no plan limits to show.` in dim.
-- A limit is near from 80% and reached from 100%; a `severity` other than `"normal"` from the endpoint also counts as near. Over 100% the bar stays full and the number says the real value. The tag says it in words, so colour is never the only sign. Each bar announces `<name>: <percent>[, <tag>][, even pace <N>%]` to a screen reader.
-- The even pace is where steady use would be by now: the share of the window gone, from the reset time and the window's length, taken at the time of the look (so a stale reading is judged at its own time). There is no tick and no words when the length is unknown (Copilot's monthly quota, an Antigravity bucket or a Grok period other than weekly, a Claude kind other than session and weekly), when the window has reset since the look, or when the time left is longer than the window. No projection: the tick only marks even use, and whether the fill is past it is for the eye. `prs` asks before a run when a limit is well ahead of it.
+- A limit is near from 80% and reached from 100%; a `severity` other than `"normal"` from the endpoint also counts as near. Over 100% the bar stays full and the number says the real value. The tag says it in words, so colour is never the only sign. Each bar announces `<name>: <percent>[, <tag>][, even pace <N>%][, runs out <time> at this rate]` to a screen reader.
+- The even pace is where steady use would be by now: the share of the window gone, from the reset time and the window's length, taken at the time of the look (so a stale reading is judged at its own time). There is no tick and no words when the length is unknown (Copilot's monthly quota, an Antigravity bucket or a Grok period other than weekly, a Claude kind other than session and weekly), when the window has reset since the look, or when the time left is longer than the window. The tick only marks even use; a fill past it is a limit that runs out before its reset, and the line under the bar says when. `prs` asks before a run when a limit is well ahead of it.
 - Long names truncate with a tooltip; a long credits reason wraps; six limits scroll inside the body while the header and footer stay. The dialog never resizes.
 - `esc` closes. The key that opened it closes it too (`mod.open` on an open mod closes it).
 - The dialog takes the keyboard when it opens, and again 600ms later.
@@ -36,7 +37,7 @@ All colours are the theme's.
 
 - Props `{ "pill": true }` draw a 28px-high pill for the status row, right-aligned, 11px, on the chrome background under a 1px border, like the `prs` one.
   - For each listed agent that has a source, in list order with 12px between agents: its label in dim, a 32 by 4px bar (an input-coloured track, radius 2) and the percentage of the limit nearest its cap, rounded down so the number never says a level the limit has not reached: the highest level first (reached, near, normal), then the highest percentage, over 100 included. Bar and number are muted while normal, yellow (`ansi3`) and semibold when near, red (`ansi1`) and semibold when reached.
-- The tooltip, also the accessibility label, says for each agent which limit that is, in the dialog's words, and how old the reading is: `Claude: Session (5h): 57.8%, even pace 55%, Updated just now · click to open`. A click opens the dialog (`mod.open`), hover takes the hover background.
+- The tooltip, also the accessibility label, says for each agent which limit that is, in the dialog's words, and how old the reading is: `Claude: Session (5h): 57.8%, even pace 55%, runs out Fri 04 Dec 16:57 at this rate, Updated just now · click to open`. A click opens the dialog (`mod.open`), hover takes the hover background.
 - States, per agent: never looked at, the label and the spinner; a failed look with a reading kept, bar and number at 60% opacity, the problem and the reading's age in the tooltip, plus a red `!` when the problem needs you (signed out, expired, changed); a failed look with nothing kept, the label and a `!`, yellow when it passes by itself; an account with no limits, the label and `–`.
   - While a later look runs, one spinner at the left and nothing moves.
   - An agent with no source is left out; with none left the pill reads `Limits`, and its tooltip `No listed agent publishes plan usage · click to open`.
@@ -53,7 +54,7 @@ All colours are the theme's.
 
 ## Built from
 
-- One mod, `mods/limits/`. `mod.json`: `"place": "none"`, `"title": "Agent limits"`, a dialog overlay 460 by 380, one palette entry "Agent limits: session and weekly usage" running `mod.open {name: "limits"}`, its search `words` naming each agent.
+- One mod, `mods/limits/`. `mod.json`: `"place": "none"`, `"title": "Agent limits"`, a dialog overlay 460 by 440, one palette entry "Agent limits: session and weekly usage" running `mod.open {name: "limits"}`, its search `words` naming each agent.
 - `usage.js`: imports only `sources.js`, with its `node --test` test beside it. Claude's `look` below lives in `sources.js` as `SOURCES.claude.look`.
   - `look(prev, { run, get, timeout, now })` (in `sources.js`) resolves to the next entry of `limits.data` and never rejects. `run` has the shape of `herdr`'s `exec`, `get` of `fetch`.
     - The token: `security find-generic-password -s "Claude Code-credentials" -w`, else `sh -c 'cat "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/.credentials.json"'`, each allowed 10 seconds, then `.claudeAiOauth.accessToken` of the JSON.
@@ -66,7 +67,8 @@ All colours are the theme's.
     - A failure keeps `prev`'s limits and sets `error.kind`: `signed-out` (no token; the endpoint is not asked), `expired` (401, 403), `rate` (429), `offline` (the request could not be made), `down` (5xx or no answer in time), `changed` (no `limits` list), `other`.
     - The token is cut out of every error detail.
   - `paceOf(limit, now)`: the share of the limit's `window` gone at `now`, 0 to 100 with one decimal, or `null`. `prs/mods/prs/review.js` holds a copy.
-  - `viewOf(data, now, problems)` returns every string the dialog draws (each row's `pace`, taken at the look's `got`): `state` (`loading`, `ready`, `empty`, `failed`), the rows, the credits line, the problem and the `Updated …` text. `problems` is the open agent's, from its source (Claude's by default). Day and month names come from two arrays, not `Intl`.
+  - `runOutOf(limit, at)`: when the limit reaches 100% if use goes on at the window's average rate up to `at`, in epoch ms, or `null` (no pace, a pace under `MIN_PACE`, 5%, nothing used, reached, or not before the reset). `prs/mods/prs/review.js` holds a copy.
+  - `viewOf(data, now, problems)` returns every string the dialog draws (each row's `pace` and `runsOut`, taken at the look's `got`): `state` (`loading`, `ready`, `empty`, `failed`), the rows, the credits line, the problem and the `Updated …` text. `problems` is the open agent's, from its source (Claude's by default). Day and month names come from two arrays, not `Intl`.
   - `due(data, now)`: whether an open should look. `pollDue(data, now, every)`: whether the status-row copy should, which after a rate limit is three rounds later.
   - `pillOf(agents, all, now)`: what the status-row copy draws, `{ parts: [{ name, label, state, percent, fill, level, problem, says }], says }`: one part per listed agent with a source, at its limit nearest the cap; `problem` is `quiet`, `loud` or null.
   - `demo(kind, now)`: built-in `limits.data` for previews and checks, keyed by agent name. Kinds `full` (also `true`), `near`, `long` (six limits, the longest strings), `empty`, `failed`, `stale` (the full rows, 12 minutes old, no connection) and `loading` (no data), each for `claude` alone; `tabs` (Claude's full rows and Codex's, one near) and `none` (opencode first, with no source, then Claude). `demoAgents(kind)` is the list a demo shows; demos never read `config.js`.
@@ -95,6 +97,7 @@ All colours are the theme's.
 - The endpoint is undocumented and can change or close without notice. A changed answer says so and points at `/usage` in Claude Code.
 - The token expires; Claude Code renews it when it runs. After hours without Claude Code the dialog says the sign-in expired and keeps the last rows.
 - Herdr's `exec` read the Keychain without a permission prompt on the Mac it was built on. The credentials-file path was never run on Linux.
+- The forecast is an estimate: the window's average rate so far, carried on. A burst in the last minutes reads as calmer than it is, and a pause as busier. The `plugins/limits` popup does not print it.
 - Near (80%) and reached (100%) are this mod's own thresholds. The endpoint's own `severity` turned `"warning"` at about 75% on a session limit: it counts as near too.
 - Usage credits are shown as on or off only, though the answer also carries spend and balance.
 - Opening the dialog over and over is held to one request per 10 seconds; a rate limit shows as a yellow problem.
@@ -106,7 +109,7 @@ All colours are the theme's.
 
 - `herdr-app check ~/.config/herdr-app/mods/limits` prints `check passed`, and `--print-spec` holds `ProgressIndicator`, "Session (5h)" and "No connection to api.anthropic.com." (the `stale` demo).
 - `node --test mods/limits/*.test.js` reports no failures.
-- With `{ demo: "full" }`, three ticks: the session's at 55%, just left of its fill's end, and the two weekly ones at 16%; each `resets` line ends `even pace N%`.
+- With `{ demo: "full" }`, three ticks: the session's at 55%, just left of its fill's end, and the two weekly ones at 16%; each `resets` line ends `even pace N%`, with a yellow `runs out …` line under it.
 - With `{ demo: "near" }`, three bars: one yellow with `near limit`, two red and full with `limit reached`, one reading `112%`.
 - With `{ demo: "long" }`, the long model name ends in `…` and the body scrolls while the header and footer stay.
 - Opened on a signed-in Mac, the percentages match `/usage` in Claude Code in the same minute.

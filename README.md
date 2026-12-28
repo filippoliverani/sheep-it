@@ -15,7 +15,7 @@ The same tools also run as plugins for Herdr the terminal multiplexer.
 | [`work/`](work/RECIPE.md) | `⌘K` | Lists your tickets with their pull requests, worktrees and spaces. Enter goes to a row's space, or opens one. On a ticket nobody started, it opens a space on the repo with an agent working on the ticket. |
 | [`prs/`](prs/RECIPE.md) | `⇧⌘G` | Splits open pull requests into "Needs me" and "Waiting on others". Read review threads and a failed check's log, then reply, quote reply, resolve, approve, merge or archive. Agents can review a pull request, answer your reviewers or walk the QA steps ([how](#agent-runs-in-prs)). A status-row copy keeps count and posts alerts. |
 | [`worktrees/`](worktrees/RECIPE.md) | the sidebar, `⌘⌥K`, `⌘⌥G` | Lists worktrees under their repo in the sidebar, with a menu and a New worktree dialog that makes them with [worktrunk](https://worktrunk.dev). The two keys open the ticket and the pull request of the space you are in, in `work` and `prs`. |
-| [`limits/`](limits/RECIPE.md) | `⌘U` | Shows the plan limits of Claude Code, and of the other agents you list: each limit's percentage, its reset time and where steady use would be by now, plus whether usage credits are on. A status-row copy shows each agent's limit nearest its cap. |
+| [`limits/`](limits/RECIPE.md) | `⌘U` | Shows the plan limits of Claude Code, and of the other agents you list: each limit's percentage, its reset time, where steady use would be by now and when it would run out at this rate, plus whether usage credits are on. A status-row copy shows each agent's limit nearest its cap. |
 
 | `work` | `prs` | `worktrees` | `limits` |
 |---|---|---|---|
