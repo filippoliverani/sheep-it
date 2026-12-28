@@ -34,7 +34,7 @@ test("a config.js that sets some tasks keeps the default for the others", async 
 test("a config.js that sets the review prompt keeps the default command and resume", async () => {
   await configure(() => Promise.resolve({ default: { review: { prompt: "/x-review {url}" } } }));
   assert.equal(config.review.prompt, "/x-review {url}");
-  assert.deepEqual(config.review.command, ["claude", "-p", "--model", "opus", "--output-format", "json", "--json-schema", "{schema}"]);
+  assert.deepEqual(config.review.command, ["claude", "-p", "--model", "opus", "--output-format", "json", "--json-schema", "{schema}", "--tools", "Read,Grep,Glob", "--allowedTools", "Read,Grep,Glob"]);
   assert.deepEqual(config.review.resume, ["claude", "--resume", "{session}"]);
   assert.equal(config.editor, null);
 });

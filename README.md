@@ -154,8 +154,7 @@ Replying, resolving, approving, merging, posting an agent review and moving a ti
 
 Agent runs have your CLI's permissions, and they read text that others wrote:
 
-- The agent review's default command, `claude -p`, has no read-only flag, so it follows your own Claude Code permission settings. The Codex, opencode, Copilot and Grok presets are read-only. Antigravity's is not, so it asks for a second key.
-- The triage, the first step of `⇧F`, is read-only on every bundled CLI but Antigravity, which asks for a second key.
+- The agent review and the triage, the first step of `⇧F`, are read-only on every bundled CLI but Antigravity, which asks for a second key. Claude's can only read and search files.
 - The fix run edits files, runs your tests and commits. Codex's runs outside its sandbox, so it can write anywhere you can.
 - `⇧F`'s Submit force-pushes your branch, posts the replies and a comment, and asks for reviews, after a second key.
 - A QA run executes the pull request's code (its tests, its scripts, its app), so every start asks for a second key. It writes nothing to GitHub.

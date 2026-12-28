@@ -14,9 +14,8 @@ export default {
   ],
   // The agent CLI the hand-off and the headless runs below use: "claude" (Claude Code, the default), "codex",
   // "opencode", "copilot", "agy" (Antigravity) or "grok". Each is a preset of commands, resume and output format.
-  // Every preset but "agy" makes the triage read-only with that CLI's own flag, and the review too, except Claude's review,
-  // which follows your Claude Code permission settings. "agy" and a command of your own have `readOnly: false`, unless you
-  // set it, and then each run asks for a second key first.
+  // Every preset but "agy" makes the review and the triage read-only with that CLI's own flag. "agy" and a command of your
+  // own have `readOnly: false`, unless you set it, and then each run asks for a second key first.
   cli: "claude",
   // Handing a PR off: this agent, in the PR's worktree. Leave it out to use the CLI `cli` names.
   // The `/review` and `/fixup` tasks are Claude Code slash commands: with another CLI, write them as plain text.
@@ -34,7 +33,8 @@ export default {
   // The prompt goes to the command on stdin; it also knows `{head}`, `{schemaFile}`, `{out}` and `{diff}`, the diff
   // saved at `{head}` when the run started (a fresh `gh pr diff` may be newer).
   // A command of your own overrides the preset for that run kind: `reads` names its output format (a preset's
-  // name, or "text" for any other CLI, which then answers through `{out}`). `readOnly: true` says the command
+  // name, or "text" for any other CLI, which then answers through `{out}`). Claude's review and triage can only read and
+  // search files, so a prompt that calls a skill or runs commands needs a command of your own. `readOnly: true` says the command
   // that runs, yours or the preset's, is read-only. `resume` (t in the review) opens the agent's session again; `{session}` is its id.
   review: {
     prompt: "Review {url} and answer in the schema you are given.",

@@ -154,21 +154,21 @@ test("claude's preset is today's commands", () => {
   const { label, short, agent, reads, readOnly, review, triage, fix, resume } = CLIS.claude;
   assert.deepEqual({ label, short, agent, reads, readOnly, review, triage, fix, resume }, {
     label: "Claude Code", short: "Claude", agent: ["claude"], reads: "claude", readOnly: true,
-    review: ["claude", "-p", "--model", "opus", "--output-format", "json", "--json-schema", "{schema}"],
+    review: ["claude", "-p", "--model", "opus", "--output-format", "json", "--json-schema", "{schema}", "--tools", "Read,Grep,Glob", "--allowedTools", "Read,Grep,Glob"],
     triage: ["claude", "-p", "--model", "opus", "--output-format", "json", "--json-schema", "{schema}", "--tools", "Read,Grep,Glob", "--allowedTools", "Read,Grep,Glob"],
     fix: ["claude", "-p", "--model", "opus", "--output-format", "json", "--json-schema", "{schema}"],
     resume: ["claude", "--resume", "{session}"],
   });
 });
 
-// Each flag refused a file write in the probes of 2026-12-16; `claude -p` denies anything that would ask, so its review needs none.
+// Each flag refused a file write in the probes of 2026-12-16.
 const READ_ONLY = { claude: "--allowedTools", codex: "read-only", opencode: "plan", copilot: "--deny-tool=write", grok: "read_file,grep,list_dir" };
 
 test("a read-only preset carries its flag on review and triage", () => {
   for (const [name, preset] of Object.entries(CLIS)) {
     if (!preset.readOnly) continue;
     assert.ok(preset.triage.includes(READ_ONLY[name]), `${name} triage`);
-    if (name !== "claude") assert.ok(preset.review.includes(READ_ONLY[name]), `${name} review`);
+    assert.ok(preset.review.includes(READ_ONLY[name]), `${name} review`);
   }
 });
 

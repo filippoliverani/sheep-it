@@ -112,6 +112,7 @@ export const READS_BEFORE = "claude";
 // headless in the probe of 2026-12-17, else the `fix` argv. Headless Copilot denies the shell unless allowed, so its
 // `qa` pre-approves shell commands only (`--allow-tool=shell`, re-probed 2026-12-17); Grok was not probed (usage limit).
 const CLAUDE_RUN = ["claude", "-p", "--model", "opus", "--output-format", "json", "--json-schema", "{schema}"];
+const CLAUDE_READ = [...CLAUDE_RUN, "--tools", "Read,Grep,Glob", "--allowedTools", "Read,Grep,Glob"];
 const CODEX_RUN = ["codex", "exec", "--json", "--output-schema", "{schemaFile}", "-o", "{out}"];
 const AGY_RUN = ["agy", "-p", "{prompt}", "--output-format", "json", "--json-schema", "{schemaFile}"];
 
@@ -120,7 +121,7 @@ export const DEFAULT_CLI = "claude";
 export const CLIS = {
   claude: {
     label: "Claude Code", short: "Claude", agent: ["claude"], reads: "claude", readOnly: true,
-    review: CLAUDE_RUN, triage: [...CLAUDE_RUN, "--tools", "Read,Grep,Glob", "--allowedTools", "Read,Grep,Glob"], fix: CLAUDE_RUN, qa: CLAUDE_RUN,
+    review: CLAUDE_READ, triage: CLAUDE_READ, fix: CLAUDE_RUN, qa: CLAUDE_RUN,
     resume: ["claude", "--resume", "{session}"],
   },
   codex: {
