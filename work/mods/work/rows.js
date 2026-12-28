@@ -10,14 +10,39 @@ export function keyFinder(pattern) {
   };
 }
 
+const escaped = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// A repo's `owner/name` is no word key: `acme/shop-3d-view` names no ticket.
 export function patternOf(keys) {
-  if (!keys.length) return null;
-  return `(?<![A-Za-z0-9])(?:${keys.map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})-\\d+`;
+  const words = keys.filter((k) => !k.includes("/"));
+  if (!words.length) return null;
+  return `(?<![A-Za-z0-9])(?:${words.map(escaped).join("|")})-\\d+`;
+}
+
+// A key is `PROJECT-N`, or `owner/repo#N` for an issue.
+const isIssue = (key) => key.includes("#");
+export const projectIn = (key) => (key ? key.slice(0, key.lastIndexOf(isIssue(key) ? "#" : "-")) : null);
+export const shortKey = (key) => (isIssue(key) ? key.slice(key.lastIndexOf("#")) : key);
+
+// The ticket a place names. A place is a pull request or a worktree: `{ repo, branch, title?, closes? }`. Nobody writes
+// an issue's key in a branch or a title: an issue is the one a pull request closes, or the one whose number starts the
+// branch (`12-fix-cart`, as GitHub's "Create a branch" names it), and only when it is in the list.
+export function ticketOn(place, keyOf, tickets = []) {
+  const word = keyOf(place.title, place.branch);
+  if (word) return word;
+  const issues = new Map(tickets.filter((t) => isIssue(t.key)).map((t) => [t.key.toLowerCase(), t.key]));
+  if (!issues.size) return null;
+  for (const c of place.closes ?? []) {
+    const key = issues.get(c.toLowerCase());
+    if (key) return key;
+  }
+  const n = /^(?:.*\/)?(\d+)-/.exec(place.branch ?? "")?.[1];
+  return (n && place.repo && issues.get(`${place.repo}#${n}`.toLowerCase())) || null;
 }
 
 export function linkedTo(found, tickets, keyOf) {
   const mine = new Set(tickets.map((t) => t.key));
-  return found.map((p) => ({ ...p, key: keyOf(p.title, p.branch), linked: true })).filter((p) => mine.has(p.key));
+  return found.map((p) => ({ ...p, key: ticketOn(p, keyOf, tickets), linked: true })).filter((p) => mine.has(p.key));
 }
 
 export const slugOf = (branch) => (branch ?? "").split("/").pop();
@@ -60,6 +85,9 @@ export function jump(rows, id, by) {
   const at = Math.max(0, full.findIndex((g) => g.includes(id)));
   return full[(at + by + full.length) % full.length][0];
 }
+
+// The checkouts a ticket can start in: an issue's are those of its own repo, any other ticket names no repo.
+export const homesFor = (repos, key) => (isIssue(key) ? repos.filter((r) => r.slug.toLowerCase() === projectIn(key).toLowerCase()) : repos);
 
 export const repoFor = (repos, last) => Math.max(0, repos.findIndex((r) => r.path === last));
 
@@ -128,9 +156,13 @@ export function rowsOf(data, filter, sp, ps, only = null) {
   };
   const byKey = new Map(projects.map((p) => [p.key, p]));
   const groupOf = (key) => {
-    const k = key?.slice(0, key.lastIndexOf("-"));
+    const k = projectIn(key);
     return byKey.has(k) ? k : null;
   };
+  const keyAt = new Map(data.trees.map((w) => [w.path, ticketOn(w, keyIn, data.tickets)]));
+  const names = (s, key) => (isIssue(key)
+    ? new RegExp(`^${escaped(key)}(?!\\d)`, "i").test(s.name)
+    : s.name.toUpperCase().startsWith(key) && keyIn(s.name) === key);
   const groups = new Map([...projects.map((p) => [p.key, []]), [null, []]]);
 
   for (const p of projects) {
@@ -142,8 +174,8 @@ export function rowsOf(data, filter, sp, ps, only = null) {
     for (const t of data.tickets.filter((x) => x.project === p.key).sort((a, b) => rank(a.status) - rank(b.status))) {
       const kids = data.prs.filter((x) => x.key === t.key).map((x) => prRow(x));
       const branches = new Set(kids.map((k) => k.pr.branch));
-      for (const w of data.trees) if (keyIn(w.branch) === t.key && !branches.has(w.branch)) kids.push(treeRow(w));
-      const named = sp.find((s) => s.named && s.name.toUpperCase().startsWith(t.key) && keyIn(s.name) === t.key) ?? null;
+      for (const w of data.trees) if (keyAt.get(w.path) === t.key && !branches.has(w.branch)) kids.push(treeRow(w));
+      const named = sp.find((s) => s.named && names(s, t.key)) ?? null;
       const self = hit(t.key, t.summary, t.status, t.type, p.name, p.key);
       if (!self && !kids.some((k) => k.shown)) continue;
       rows.push({ kind: "ticket", id: `t:${t.key}`, ticket: t, kids, space: named, listed: rank(t.status) < p.statuses.length });
@@ -158,7 +190,7 @@ export function rowsOf(data, filter, sp, ps, only = null) {
   }
   for (const w of data.trees.filter((w) => !used.has(w.path))) {
     const r = treeRow(w);
-    const g = groupOf(keyIn(w.branch));
+    const g = groupOf(keyAt.get(w.path));
     if (r.shown || hit(byKey.get(g)?.name, byKey.get(g)?.key)) groups.get(g).push(r);
   }
 

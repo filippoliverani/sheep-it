@@ -529,7 +529,7 @@ export default class Spaces extends View {
     // Left out when the row's name already says it.
     const named = (r.wt ? r.wt.branch ?? "" : r.w.name).toUpperCase();
     const key = pr ? shared("work.data")?.prs?.find((p) => p.url === pr.url)?.key ?? null : null;
-    const ticket = key && !named.includes(key) ? key : null;
+    const ticket = key && !named.includes(key.toUpperCase()) ? key : null;
     return [
       ...(ticket ? [div().flex_none().text_color(t.accent).child(ticket)] : []),
       ...(pr ? [h_flex().id(`pr-${r.repo ?? r.g?.repo}-${pr.number}`).flex_none().gap(2).text_color(color)

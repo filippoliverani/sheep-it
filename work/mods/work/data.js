@@ -1,6 +1,6 @@
 import { exec } from "herdr";
 import { config } from "./settings.js";
-import { slugOf, rowsOf, landingAt, scopesOf, scopeFor, jump, repoFor, keyFinder, patternOf, ticketsOf, missing, projectsFrom, linkedTo, repoSlugOf, freshLook, nestedNumbers } from "./rows.js";
+import { slugOf, rowsOf, landingAt, scopesOf, scopeFor, jump, homesFor, repoFor, keyFinder, patternOf, ticketsOf, missing, projectsFrom, linkedTo, repoSlugOf, freshLook, nestedNumbers, ticketOn, shortKey } from "./rows.js";
 import { treeIn } from "./trees.js";
 import { source as jiraSource } from "./jira.js";
 import { source as linearSource } from "./linear.js";
@@ -9,7 +9,8 @@ import { ticketView, detailView } from "./comments.js";
 export const trackerOf = (ticket) => config.trackers[ticket.tracker] ?? null;
 export const projectOf = (data, ticket) => data?.projects?.find((p) => p.key === ticket.project) ?? null;
 export const keyIn = (data) => keyFinder(patternOf(data?.keys ?? []));
-export { slugOf, rowsOf, landingAt, scopesOf, scopeFor, jump, repoFor, nestedNumbers };
+export const keyOn = (data, place) => ticketOn(place, keyIn(data), data?.tickets ?? []);
+export { slugOf, rowsOf, landingAt, scopesOf, scopeFor, jump, homesFor, repoFor, nestedNumbers, shortKey };
 export const fresh = (data) => freshLook(data, config.trackers);
 
 export const SOURCES = {
@@ -24,6 +25,7 @@ async function out(cmd, args, options = {}) {
 }
 
 const PR = `number title url isDraft headRefName isCrossRepository reviewDecision updatedAt author{login} repository{nameWithOwner}
+  closingIssuesReferences(first:5){nodes{number repository{nameWithOwner}}}
   commits(last:1){nodes{commit{statusCheckRollup{state}}}}`;
 const QUERY = `query {
   mine: search(query:"is:pr is:open author:@me archived:false", type:ISSUE, first:50){nodes{...on PullRequest{${PR}}}}
@@ -42,6 +44,7 @@ function pr(n) {
     review: n.reviewDecision ?? null,
     ci: n.commits?.nodes?.[0]?.commit?.statusCheckRollup?.state ?? null,
     author: n.author?.login ?? "",
+    closes: (n.closingIssuesReferences?.nodes ?? []).filter(Boolean).map((i) => `${i.repository.nameWithOwner}#${i.number}`),
   };
 }
 
@@ -127,7 +130,7 @@ export async function load(prev, again = false, early = null) {
       projects,
       keys,
       tickets: merged.tickets,
-      prs: [...own.map((x) => ({ ...x, key: keyOf(x.title, x.branch) })), ...linked],
+      prs: [...own.map((x) => ({ ...x, key: ticketOn(x, keyOf, merged.tickets) })), ...linked],
       repos: w.status === "fulfilled" ? w.value.repos : prev?.repos ?? [],
       trees: w.status === "fulfilled" ? w.value.trees : prev?.trees ?? [],
       errors: [...merged.errors, ...errors],

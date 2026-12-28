@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { keyFinder, patternOf, slugOf, rowsOf, rowAt, landingAt, filterOf, scopesOf, scopeFor, jump, repoFor, ticketsOf, missing, projectsFrom, linkedTo, repoSlugOf, freshLook, nestedNumbers } from "./rows.js";
+import { keyFinder, patternOf, slugOf, rowsOf, rowAt, landingAt, filterOf, scopesOf, scopeFor, jump, homesFor, repoFor, ticketsOf, missing, projectsFrom, linkedTo, repoSlugOf, freshLook, nestedNumbers, ticketOn, projectIn, shortKey } from "./rows.js";
 
 const keyIn = keyFinder("ABC-\\d+");
 
@@ -289,6 +289,12 @@ test("a start is armed on the repo last used for the project, else on the first"
   assert.equal(repoFor(DATA.repos, undefined), 0);
 });
 
+test("an issue starts in its own repo's checkout only, and any other ticket in any", () => {
+  assert.deepEqual(homesFor(DATA.repos, "Acme/Notes#12"), [{ path: "/src/notes", slug: "acme/notes" }]);
+  assert.deepEqual(homesFor(DATA.repos, "other/tools#12"), []);
+  assert.deepEqual(homesFor(DATA.repos, "ABC-2").map((r) => r.path), ["/src/shop", "/src/notes"]);
+});
+
 test("before the first look there are no rows", () => {
   assert.deepEqual(rowsOf(null, "", [], []), []);
 });
@@ -408,4 +414,49 @@ test("a look made with other trackers, or the same in another order, is not used
 
 test("the number column under a ticket counts only the pull requests listed under one", () => {
   assert.deepEqual(nestedNumbers({ ...DATA, prs: [...DATA.prs, pr(12345)] }), [7, 10]);
+});
+
+test("a pull request is its issue's when it closes it", () => {
+  const place = { repo: "acme/shop", branch: "me/fix", title: "Fix", closes: ["Acme/Shop#12"] };
+  assert.equal(ticketOn(place, keyIn, [{ key: "acme/shop#12" }]), "acme/shop#12");
+});
+
+test("a branch that starts with an issue's number is that issue's, in its own repo only", () => {
+  const tickets = [{ key: "acme/shop#12" }];
+  assert.equal(ticketOn({ repo: "acme/shop", branch: "me/12-fix-cart" }, keyIn, tickets), "acme/shop#12");
+  assert.equal(ticketOn({ repo: "acme/tools", branch: "me/12-fix-cart" }, keyIn, tickets), null);
+  assert.equal(ticketOn({ repo: "acme/shop", branch: "v12-fix" }, keyIn, tickets), null);
+});
+
+test("a word key wins over an issue", () => {
+  const place = { repo: "acme/shop", branch: "12-abc-7-fix", closes: ["acme/shop#12"] };
+  assert.equal(ticketOn(place, keyIn, [{ key: "acme/shop#12" }]), "ABC-7");
+});
+
+test("an issue of a repo with a dash groups under the repo", () => {
+  assert.equal(projectIn("acme/my-shop#12"), "acme/my-shop");
+  assert.equal(projectIn("ABC-12"), "ABC");
+  assert.equal(shortKey("acme/my-shop#12"), "#12");
+  assert.equal(shortKey("ABC-12"), "ABC-12");
+});
+
+test("a repo slug never enters the key pattern", () => {
+  assert.equal(patternOf(["ABC", "acme/shop"]), patternOf(["ABC"]));
+  assert.equal(patternOf(["acme/shop"]), null);
+});
+
+test("rowsOf nests a worktree and a pull request under their issue", () => {
+  const data = {
+    projects: [{ key: "acme/shop", name: "acme/shop", statuses: ["Open", "Closed"], tracker: 0, at: 0 }],
+    keys: ["acme/shop"],
+    repos: [{ path: "/tmp/shop", slug: "acme/shop" }],
+    tickets: [{ key: "acme/shop#12", summary: "Cart total is wrong", status: "Open", type: "Bug", project: "acme/shop", tracker: 0 }],
+    prs: [pr(7, { key: "acme/shop#12", branch: "me/fix" })],
+    trees: [{ repo: "acme/shop", path: "/tmp/shop.12", branch: "12-fix-cart" }],
+  };
+  const space = (id, name) => ({ id, name, named: true, folder: "/elsewhere", tabs: [] });
+  const list = rows("", [space("s1", "acme/shop#123"), space("s2", "acme/shop#12")], [], data);
+  const ticket = list.find((r) => r.kind === "ticket");
+  assert.deepEqual(ids(ticket.kids), ["p:https://example.com/7", "w:/tmp/shop.12"]);
+  assert.equal(ticket.space.id, "s2");
 });

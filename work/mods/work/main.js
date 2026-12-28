@@ -7,7 +7,7 @@ import { when } from "./comments.js";
 import { html } from "./plain.js";
 import { numberWidth } from "./numbers.js";
 import { buttonOf } from "./busy.js";
-import { SOURCES, load, fresh, rowsOf, landingAt, scopesOf, scopeFor, jump, repoFor, ticketDetail, slugOf, nestedNumbers, keyIn, worktreeFor, spaceAt, projectOf, trackerOf, DEMO, DEMO_DETAIL, DEMO_TRACKERS } from "./data.js";
+import { SOURCES, load, fresh, rowsOf, landingAt, scopesOf, scopeFor, jump, homesFor, repoFor, ticketDetail, slugOf, nestedNumbers, shortKey, keyOn, worktreeFor, spaceAt, projectOf, trackerOf, DEMO, DEMO_DETAIL, DEMO_TRACKERS } from "./data.js";
 
 const CI = { SUCCESS: ["✓", "ansi2"], FAILURE: ["✗", "ansi1"], ERROR: ["✗", "ansi1"], PENDING: ["◌", "ansi3"], EXPECTED: ["◌", "ansi3"] };
 // A ticket's stage, before its status: a dash until it starts, then a dot. Neither is a ring, which says worktree (○) or pending (◌).
@@ -100,7 +100,7 @@ export default class Work extends View {
       const p = this.pick;
       this.pick = null;
       const row = this.current();
-      if (row?.kind === "ticket" && row.ticket.key === p.key) this.start(row.ticket, this.homes()[p.i]);
+      if (row?.kind === "ticket" && row.ticket.key === p.key) this.start(row.ticket, this.homes(p.key)[p.i]);
       return cx.notify();
     }
     const c = this.confirm;
@@ -231,7 +231,8 @@ export default class Work extends View {
     if (row.kind === "ticket") {
       const kid = row.kids.find((k) => k.space) ?? (row.space ? null : row.kids.find((k) => k.tree) ?? row.kids[0]);
       if (kid) return this.verb(kid);
-      return row.space ? "Go to space" : !this.homes().length && this.url(row) ? `Open in ${this.site(row)}` : `Start with ${config.agent[0]}${this.homes().length > 1 ? " in…" : ""}`;
+      const homes = this.homes(row.ticket.key).length;
+      return row.space ? "Go to space" : !homes && this.url(row) ? `Open in ${this.site(row)}` : `Start with ${config.agent[0]}${homes > 1 ? " in…" : ""}`;
     }
     if (row.space) return "Go to space";
     if (row.tree) return "Open a space on its worktree";
@@ -246,11 +247,11 @@ export default class Work extends View {
       if (kid) return this.go(kid, cx, asked);
       if (row.space) return this.show(row.space);
       const link = this.url(row);
-      return !this.homes().length && link ? cx.open_url(link) : this.begin(row.ticket, cx);
+      return !this.homes(row.ticket.key).length && link ? cx.open_url(link) : this.begin(row.ticket, cx);
     }
     if (row.space) return this.show(row.space);
-    const branch = (row.tree ?? row.pr).branch;
-    const name = [row.pr?.key ?? keyIn(this.data())(branch), slugOf(branch)].filter(Boolean).join(" ");
+    const place = row.tree ?? row.pr;
+    const name = [row.pr?.key ?? keyOn(this.data(), place), slugOf(place.branch)].filter(Boolean).join(" ");
     if (row.tree) return this.open(row.tree.path, name);
     const repo = this.data().repos.find((r) => r.slug === row.pr.repo);
     if (!repo) return cx.open_url(row.pr.url);
@@ -270,21 +271,22 @@ export default class Work extends View {
     });
   }
 
-  homes() {
-    return this.data()?.repos ?? [];
+  homes(key) {
+    return homesFor(this.data()?.repos ?? [], key);
   }
 
   begin(ticket, cx) {
-    if (this.homes().length < 2) return this.start(ticket);
-    this.pick = { key: ticket.key, i: repoFor(this.homes(), this.demo ? null : shared("work.repos")?.[ticket.project]) };
+    const homes = this.homes(ticket.key);
+    if (homes.length < 2) return this.start(ticket);
+    this.pick = { key: ticket.key, i: repoFor(homes, this.demo ? null : shared("work.repos")?.[ticket.project]) };
     this.confirm = null;
     this.note = null;
     cx.notify();
   }
 
-  start(ticket, repo = this.homes()[0]) {
+  start(ticket, repo = this.homes(ticket.key)[0]) {
     if (this.demo) return;
-    if (!repo) return notify({ title: "Work: no repo", body: "config.js lists no local checkout.", level: "error" });
+    if (!repo) return notify({ title: "Work: no repo", body: `config.js lists no ${this.data()?.repos.length ? `checkout of ${ticket.project}` : "local checkout"}.`, level: "error" });
     setShared("work.repos", { ...shared("work.repos"), [ticket.project]: repo.path });
     this.done();
     const task = (trackerOf(ticket)?.startTask ?? config.startTask).replaceAll("{key}", ticket.key);
@@ -370,7 +372,7 @@ export default class Work extends View {
       return h_flex().id(r.id).h(first ? 26 : 32).flex_none().px(12).pt(first ? 6 : 12).gap(6).items_center().text_size(11).font_semibold().text_color(t.dim)
         .when(Boolean(mark), (el) => el.child(mark))
         .child(div().min_w(0).truncate().text_color(t.muted).child(r.title))
-        .when(Boolean(r.key), (el) => el.child(div().flex_none().child(r.key)))
+        .when(Boolean(r.key) && r.key !== r.title, (el) => el.child(div().flex_none().child(r.key)))
         .when(r.count > 0, (el) => el.child(div().flex_none().child(String(r.count))));
     }
     const base = h_flex().id(`row-${r.id}`).flex_none().mx(4).px(8).gap(8).items_center().rounded(7).cursor_pointer()
@@ -390,7 +392,7 @@ export default class Work extends View {
       const lit = r.space ?? r.kids.find((k) => k.space)?.space ?? null;
       const mark = this.mark({ space: r.kids.length ? null : lit }, t);
       return base.h(30)
-        .child(div().flex_none().min_w(KEY_W).whitespace_nowrap().text_color(on ? t.foreground : t.muted).child(r.ticket.key))
+        .child(div().flex_none().min_w(KEY_W).whitespace_nowrap().text_color(on ? t.foreground : t.muted).child(shortKey(r.ticket.key)))
         .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(r.ticket.summary))
         .when(!this.panel && Boolean(STAGE[r.ticket.stage]), (el) => el.child(STAGE[r.ticket.stage](div().flex_none().rounded_full(), t)))
         .when(!this.panel && Boolean(r.ticket.status), (el) => el.child(div().flex_none().max_w(96).truncate().text_size(11).text_color(r.listed ? t.muted : t.dim).child(r.ticket.status)))
@@ -447,7 +449,7 @@ export default class Work extends View {
     if (!row) return pane;
     const d = this.demo && row.kind === "ticket" ? DEMO_DETAIL : this.details[row.id] ?? {};
     const p = row.pr;
-    const [title, tag] = row.kind === "ticket" ? [row.ticket.summary, row.ticket.key] : p ? [p.title, `#${p.number}`] : [row.tree.branch, null];
+    const [title, tag] = row.kind === "ticket" ? [row.ticket.summary, shortKey(row.ticket.key)] : p ? [p.title, `#${p.number}`] : [row.tree.branch, null];
     const project = row.kind === "ticket" ? projectOf(this.data(), row.ticket) : null;
     const facts = row.kind === "ticket" ? [project?.name ?? row.ticket.project, row.ticket.type, row.ticket.priority, row.ticket.status]
       : p ? [p.repo, p.branch, p.linked && p.author ? `by ${p.author}` : null, p.draft ? "draft" : null, REVIEW[p.review]?.[0]]
@@ -459,13 +461,13 @@ export default class Work extends View {
     const web = `Open in ${this.site(row)}`;
     const mark = row.kind === "ticket" ? this.brand(row.ticket.tracker, 14, t.dim) : null;
     const moves = !this.data()?.reading && row.kind === "ticket" && trackerOf(row.ticket)?.transition ? (project?.statuses ?? []).filter((s) => s !== row.ticket.status) : [];
-    const homes = row.kind === "ticket" ? this.homes() : [];
+    const homes = row.kind === "ticket" ? this.homes(row.ticket.key) : [];
     const armed = row.kind === "ticket" && this.pick?.key === row.ticket.key ? this.pick : null;
     return pane
       .child(h_flex().flex_none().gap(8).items_start()
         .child(div().flex_1().min_w(0).text_size(TITLE).font_semibold().text_color(t.foreground).child(this.plain(`sel-title-${row.id}`, title, t.foreground)))
         .when(Boolean(mark), (el) => el.child(mark.mt(4)))
-        .when(Boolean(tag), (el) => el.child(this.copyable(div().flex_none().px(4).mx(-4).rounded(5).text_size(TITLE).text_color(t.dim).hover((s) => s.bg(t.hover)).child(tag), `copy-tag-${row.id}`, tag))))
+        .when(Boolean(tag), (el) => el.child(this.copyable(div().flex_none().px(4).mx(-4).rounded(5).text_size(TITLE).text_color(t.dim).hover((s) => s.bg(t.hover)).child(tag), `copy-tag-${row.id}`, row.ticket?.key ?? tag))))
       .child(div().text_size(11.5).text_color(t.dim).child(this.plain(`sel-facts-${row.id}`, [...facts, where].filter(Boolean).join("  ·  "), t.dim)))
       .child(h_flex().flex_none().flex_wrap().gap(6)
         .child(this.button("act-go", verb, t, (cx) => this.go(row, cx), true, `go ${row.id}`))
@@ -620,7 +622,7 @@ export default class Work extends View {
         if (this.note) { this.note = null; cx.notify(); }
         const k = e.key, mod = e.modifiers.platform || e.modifiers.control;
         if (this.pick && !e.modifiers.alt && !mod && (k === "up" || k === "down")) {
-          const n = this.homes().length;
+          const n = this.homes(this.pick.key).length;
           this.pick = { ...this.pick, i: (this.pick.i + (k === "down" ? 1 : n - 1)) % n };
           cx.stop_propagation();
           return cx.notify();
@@ -681,7 +683,7 @@ export default class Work extends View {
           .child(rows.length ? this.list(rows, sel, t) : this.empty(t))))
         .child(this.detail(sel, t)))
       .child(h_flex().h(28).flex_none().px(14).items_center().border_t(1).border_color(t.border).text_size(11).text_color(this.busy ? t.working : c || pk ? t.ansi3 : t.dim)
-        .child(this.missing ? "esc close" : this.busy?.says ?? this.note ?? (c ? confirmLine(`Move ${c.key} to ${c.status}?`, "⏎ confirm", "click again") : pk ? confirmLine(`Start ${pk.key} in ${this.homes()[pk.i]?.slug.split("/").pop()}?`, "⏎ start", "↑↓ other repo") : h_flex().flex_1().min_w(0).gap(14).items_center()
+        .child(this.missing ? "esc close" : this.busy?.says ?? this.note ?? (c ? confirmLine(`Move ${c.key} to ${c.status}?`, "⏎ confirm", "click again") : pk ? confirmLine(`Start ${pk.key} in ${this.homes(pk.key)[pk.i]?.slug.split("/").pop()}?`, "⏎ start", "↑↓ other repo") : h_flex().flex_1().min_w(0).gap(14).items_center()
           // Most needed first; a hint that does not fit wraps onto the hidden second line, so it drops whole.
           .child(h_flex().flex_1().min_w(0).h(28).flex_wrap().content_start().gap_x(14).overflow_hidden()
             .children([["⏎", "go"], [`${cmd()}N`, "new session"], this.hasPrs() && (!this.alone || this.prOf(sel)) && [`${cmd()}G`, "pull request"], [`${cmd()}O`, this.site(sel)], !this.alone && several && [`${cmd()}F`, "next project"], [`${cmd()}R`, "refresh"], !this.alone && ["↑↓", "move"]]

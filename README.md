@@ -4,7 +4,7 @@
 
 [sheep-it.filippoliverani.com](https://sheep-it.filippoliverani.com)
 
-Sheep-it takes you from a ticket to a merged pull request without leaving [Herdr](https://herdr.dev), the desktop app for terminals and coding agents. It is four packages of mods: your Jira or Linear tickets, your GitHub pull requests with their review threads, a sidebar of worktrees, and how much is left of your agents' plan limits. You can start an agent from any ticket, and from a pull request that needs work.
+Sheep-it takes you from a ticket to a merged pull request without leaving [Herdr](https://herdr.dev), the desktop app for terminals and coding agents. It is four packages of mods: your Jira, Linear or GitHub tickets, your GitHub pull requests with their review threads, a sidebar of worktrees, and how much is left of your agents' plan limits. You can start an agent from any ticket, and from a pull request that needs work.
 
 The same tools also run as plugins for Herdr the terminal multiplexer.
 
@@ -43,7 +43,7 @@ The plugins run the mods' own files in the terminal:
 - Herdr desktop app (built on 0.1.21, earlier versions are untested), and Herdr 0.9.5 or later for the plugins
 - `git`, [`gh`](https://cli.github.com) (logged in) and `wt` (worktrunk)
 - `diffnav` (with `delta`) for `d` in `prs`, or any diff viewer set as `diff` in its `config.js`
-- For Jira tickets, `acli` (the Atlassian CLI, logged in). Linear tickets need a personal API key and no program
+- For Jira tickets, `acli` (the Atlassian CLI, logged in). Linear tickets need a personal API key and no program. GitHub issues need nothing more than `gh`
 - An agent CLI signed in, for starting tickets and for the agent runs in `prs`: Claude Code by default, or Codex, opencode, GitHub Copilot, Antigravity or Grok
 - For the plugins: `node` 22.15 or later, and `fzf` 0.59 or later for `work` and `prs`
 
@@ -95,7 +95,7 @@ export default {
 };
 ```
 
-`trackers` is where tickets come from, and `repos` lists your local checkouts. You don't list projects: the mod finds the Jira projects and Linear teams of your open assigned tickets. With `trackers: []` it shows pull requests and worktrees only.
+`trackers` is where tickets come from, and `repos` lists your local checkouts. You don't list projects: the mod finds the Jira projects, Linear teams and GitHub repos of your open assigned tickets. With `trackers: []` it shows pull requests and worktrees only.
 
 `~/.config/herdr-app/mods/prs/config.js`:
 
@@ -113,7 +113,7 @@ export default {
 
 Now `⌘K` lists your tickets and `⇧⌘G` your pull requests.
 
-The `config.example.js` in each mod's folder explains every setting, Linear included. Copy the parts you need:
+The `config.example.js` in each mod's folder explains every setting, Linear and GitHub issues included. Copy the parts you need:
 
 - Its `/start`, `/review` and `/fixup` messages are slash commands. Write plain text if your agent has no such command.
 - Its `review`, `address` and `qa` blocks are commented out, so runs use the bundled prompts. Uncomment one to write your own.

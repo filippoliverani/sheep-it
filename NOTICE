@@ -37,11 +37,13 @@ License, Version 2.0:
 Herdr is a name of its owner. This project is not affiliated with or endorsed
 by Herdr.
 
-work/mods/work/logo-jira.svg and work/mods/work/logo-linear.svg are the Jira
-and Linear marks from Simple Icons (https://github.com/simple-icons/simple-icons),
-released under CC0 1.0; only their title was removed and `currentColor` set
-as their fill. Jira is a trademark of Atlassian and Linear a trademark of
-Linear. This project is not affiliated with or endorsed by either.
+work/mods/work/logo-jira.svg, work/mods/work/logo-linear.svg and
+work/mods/work/logo-github.svg are the Jira, Linear and GitHub marks from
+Simple Icons (https://github.com/simple-icons/simple-icons), released under
+CC0 1.0; only their title was removed and `currentColor` set as their fill.
+Jira is a trademark of Atlassian, Linear a trademark of Linear, and GitHub is a
+trademark of GitHub, Inc. This project is not affiliated with or endorsed by
+any of them.
 
 The icons spinner.svg and search.svg in prs/mods/prs, work/mods/work and
 (spinner.svg only) limits/mods/limits, branch.svg in work/mods/work, and
