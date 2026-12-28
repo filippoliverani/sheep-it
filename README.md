@@ -116,7 +116,7 @@ Now `⌘K` lists your tickets and `⇧⌘G` your pull requests.
 The `config.example.js` in each mod's folder explains every setting, Linear included. Copy the parts you need:
 
 - Its `/start`, `/review` and `/fixup` messages are slash commands. Write plain text if your agent has no such command.
-- Leave out its `review`, `address` and `qa` blocks to keep the bundled prompts.
+- Its `review`, `address` and `qa` blocks are commented out, so runs use the bundled prompts. Uncomment one to write your own.
 - Another tracker is an object with the members listed under "Watch out" in [`work/RECIPE.md`](work/RECIPE.md#watch-out).
 
 `limits` needs no `config.js`: without one it shows Claude alone. To show other agents, copy its `config.example.js` to `config.js` and list them in `agents`, by the names `cli` takes in `prs`. The first one opens first.

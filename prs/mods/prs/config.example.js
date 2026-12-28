@@ -36,13 +36,13 @@ export default {
   // name, or "text" for any other CLI, which then answers through `{out}`). Claude's review and triage can only read and
   // search files, so a prompt that calls a skill or runs commands needs a command of your own. `readOnly: true` says the command
   // that runs, yours or the preset's, is read-only. `resume` (t in the review) opens the agent's session again; `{session}` is its id.
-  review: {
-    prompt: "Review {url} and answer in the schema you are given.",
-    // command: ["my-agent", "--print"],
-    // reads: "text",
-    // readOnly: false,
-    // resume: ["my-agent", "--resume", "{session}"],
-  },
+  // review: {
+  //   prompt: "Review {url} and answer in the schema you are given.",
+  //   command: ["my-agent", "--print"],
+  //   reads: "text",
+  //   readOnly: false,
+  //   resume: ["my-agent", "--resume", "{session}"],
+  // },
   // Address review (⇧F, on your own PR): a headless triage checks each comment others left and drafts a reply
   // and a fix plan; you decide, then one headless fix run commits the fixes without pushing, and Submit pushes and posts.
   // Leave `address` out to use the bundled prompts. The triage prompt knows `{url} {head} {diff} {comments} {schemaFile} {out}`,
@@ -51,10 +51,10 @@ export default {
   // The fix run edits, runs your tests and commits: the fix run's CLI must allow `git` and your test command
   // without asking, since a headless run is denied anything that would ask. Codex's sandbox keeps `.git`
   // read-only, so a Codex fix run runs without it (`-s danger-full-access`) and can write anywhere you can. `resume` (t) opens a run's session; `{session}` is its id.
-  address: {
-    triage: { prompt: "Check each comment in {comments} against the code and answer in the schema you are given." },
-    fix: { prompt: "Apply each plan in {plans} test-first, fold the fixes into their commits, never push, and answer in the schema you are given." },
-  },
+  // address: {
+  //   triage: { prompt: "Check each comment in {comments} against the code and answer in the schema you are given." },
+  //   fix: { prompt: "Apply each plan in {plans} test-first, fold the fixes into their commits, never push, and answer in the schema you are given." },
+  // },
   // QA run (⇧Q): a headless agent walks the pull request's QA steps in its worktree and answers in qa.schema.json,
   // one result per step: pass, fail or blocked, with evidence. It posts nothing; you add steps to the agent review's
   // body from its dialog. Leave `qa` out to use the bundled prompt, which takes the steps from the pull request's
@@ -66,13 +66,13 @@ export default {
   // need, or those steps come back blocked. A QA run starts beside a review or a triage, but
   // never beside a fix run, whose commits could take in QA's build output; when the worktree's commit changed while
   // it ran, its result says so. `resume` (t) opens the run's session.
-  qa: {
-    prompt: "Walk the QA steps of {url} in this checkout and answer in the schema you are given.",
-    // command: ["my-agent", "--print"],
-    // reads: "text",
-    // readOnly: false,
-    // resume: ["my-agent", "--resume", "{session}"],
-  },
+  // qa: {
+  //   prompt: "Walk the QA steps of {url} in this checkout and answer in the schema you are given.",
+  //   command: ["my-agent", "--print"],
+  //   reads: "text",
+  //   readOnly: false,
+  //   resume: ["my-agent", "--resume", "{session}"],
+  // },
   // ⏎ on a finding opens its file in this editor, in the PR's worktree. `{path}` is absolute.
   // Leave it out (null) and ⏎ says how to set it.
   editor: ["zed", "{path}:{line}"],
