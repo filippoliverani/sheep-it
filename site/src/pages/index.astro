@@ -16,8 +16,10 @@ const icon = await getImage({ src: logo, width: 64, height: 64, format: "png" })
 const card = await getImage({ src: workShot, width: 1200, height: 630, fit: "cover", position: "top", format: "png" });
 const cardUrl = new URL(card.src, Astro.site).href;
 const title = "Sheep-it: Herdr mods from ticket to merged pull request";
-const description = "Herdr mods that take a ticket to a merged pull request. Start an agent on a ticket, review pull requests with agents, and merge from the keyboard.";
+const description = "Herdr mods for Jira, Linear and GitHub. Start an agent on a ticket, review pull requests with agents, and merge from the keyboard.";
 const github = "https://github.com/filippoliverani/sheep-it";
+// Search engines take the name they show for the site from this.
+const siteData = { "@context": "https://schema.org", "@type": "WebSite", name: "Sheep-it", url: Astro.site.href, description };
 ---
 <!doctype html>
 <html lang="en">
@@ -37,6 +39,7 @@ const github = "https://github.com/filippoliverani/sheep-it";
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="The Work dialog: tickets grouped by project, each with its pull request and worktree." />
     <meta name="twitter:card" content="summary_large_image" />
+    <script is:inline type="application/ld+json" set:html={JSON.stringify(siteData)} />
     <link rel="icon" type="image/png" href={icon.src} />
     <link rel="preload" as="font" type="font/woff2" href={fredoka} crossorigin />
     <link rel="preload" as="font" type="font/woff2" href={atkinson} crossorigin />

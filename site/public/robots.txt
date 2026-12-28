@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://sheep-it.filippoliverani.com/sitemap.xml
