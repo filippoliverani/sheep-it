@@ -16,10 +16,30 @@ const icon = await getImage({ src: logo, width: 64, height: 64, format: "png" })
 const card = await getImage({ src: workShot, width: 1200, height: 630, fit: "cover", position: "top", format: "png" });
 const cardUrl = new URL(card.src, Astro.site).href;
 const title = "Sheep-it: Herdr mods from ticket to merged pull request";
-const description = "Herdr mods for Jira, Linear and GitHub. Start an agent on a ticket, review pull requests with agents, and merge from the keyboard.";
+const description = "Free Herdr mods for Jira, Linear and GitHub tickets. Start an agent on one, answer review threads, merge from the keyboard and watch your agents' limits.";
 const github = "https://github.com/filippoliverani/sheep-it";
-// Search engines take the name they show for the site from this.
-const siteData = { "@context": "https://schema.org", "@type": "WebSite", name: "Sheep-it", url: Astro.site.href, description };
+const authorSite = "https://filippoliverani.com/";
+const author = { "@type": "Person", name: "Filippo Liverani", url: authorSite, sameAs: ["https://github.com/filippoliverani"] };
+// Search engines take the name they show for the site from the WebSite entry.
+const siteData = {
+  "@context": "https://schema.org",
+  "@graph": [
+    { "@type": "WebSite", name: "Sheep-it", url: Astro.site.href, description, author },
+    {
+      "@type": "SoftwareApplication",
+      name: "Sheep-it",
+      url: Astro.site.href,
+      description,
+      image: cardUrl,
+      applicationCategory: "DeveloperApplication",
+      operatingSystem: "macOS",
+      license: "https://www.apache.org/licenses/LICENSE-2.0",
+      sameAs: github,
+      offers: { "@type": "Offer", price: 0, priceCurrency: "USD" },
+      author,
+    },
+  ],
+};
 ---
 <!doctype html>
 <html lang="en">
@@ -137,7 +157,7 @@ const siteData = { "@context": "https://schema.org", "@type": "WebSite", name: "
     </main>
     <footer>
       <div class="wrap">
-        <p>Apache-2.0. Made by Filippo Liverani. <a href={github}>Source on GitHub.</a></p>
+        <p>Apache-2.0. Made by <a href={authorSite}>Filippo Liverani</a>. <a href={github}>Source on GitHub.</a></p>
       </div>
     </footer>
   </body>
